@@ -84,7 +84,10 @@ public actor BatchRunner {
         for (position, item) in plan.items.enumerated() {
             if cancelled.contains(id) {
                 update(id) { status in
-                    for i in position..<status.items.count where !status.items[i].isFinished { status.items[i].phase = .cancelled }
+                    for i in position..<status.items.count where !status.items[i].isFinished {
+                        status.items[i].phase = .cancelled
+                        status.items[i].finishedAt = self.clock()
+                    }
                 }
                 break
             }
@@ -150,7 +153,10 @@ public actor BatchRunner {
         batches[index].phase = phase
         batches[index].finishedAt = clock()
         if phase == .cancelled {
-            for i in batches[index].items.indices where !batches[index].items[i].isFinished { batches[index].items[i].phase = .cancelled }
+            for i in batches[index].items.indices where !batches[index].items[i].isFinished {
+                batches[index].items[i].phase = .cancelled
+                batches[index].items[i].finishedAt = batches[index].finishedAt
+            }
         }
     }
 

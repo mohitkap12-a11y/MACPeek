@@ -192,7 +192,10 @@ public struct SystemBatchInstaller: BatchInstalling {
         if item.startService {
             await progress(nil, "Starting \(item.name)")
             let service = try? await quick.run("/usr/bin/env", Self.brewArguments(brew: brew, Self.brewService(item)))
-            guard service?.status == 0 else { return .failed("Installed, but Homebrew could not start \(item.name) as a service.") }
+            guard service?.status == 0 else {
+                return .failed("Installed, but Homebrew could not start \(item.name) as a service.",
+                               output: service.flatMap { Self.tail($0.stdout + "\n" + $0.stderr) })
+            }
         }
         return .done
     }

@@ -193,6 +193,12 @@ final class BatchInstallerTests: XCTestCase {
         XCTAssertFalse(runner.calls.joined().contains("sudo"))
     }
 
+    func testAServiceThatWontStartKeepsItsOutput() async {
+        let runner = RuleRunner([(["install"], ok), (["services", "start"], CommandOutput(stdout: "", stderr: "Error: Failure while executing launchctl", status: 1))])
+        let result = await installer(runner).install(BatchItem(kind: .brewFormula, name: "ollama", startService: true)) { _, _ in }
+        XCTAssertEqual(result, .failed("Installed, but Homebrew could not start ollama as a service.", output: "Error: Failure while executing launchctl"))
+    }
+
     func testBrewFailuresGetPlainMessages() async {
         let sudo = RuleRunner([(["install"], CommandOutput(stdout: "", stderr: "sudo: a password is required", status: 1))])
         let result = await installer(sudo).install(BatchItem(kind: .brewCask, name: "some-driver")) { _, _ in }
@@ -378,6 +384,9 @@ final class BatchRunnerTests: XCTestCase {
         let first = await runner.status(id: "first").first!
         XCTAssertEqual(first.phase, .cancelled)
         XCTAssertEqual(first.items.map(\.phase), [.cancelled, .cancelled])
+        XCTAssertTrue(first.items.allSatisfy { $0.finishedAt != nil })
+        let queued = await runner.status(id: "second").first!
+        XCTAssertTrue(queued.items.allSatisfy { $0.finishedAt != nil })
         XCTAssertEqual(installer.installed, [])
         let unknown = await runner.cancel(id: "nope")
         XCTAssertNil(unknown)
