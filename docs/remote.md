@@ -173,7 +173,10 @@ letter or digit, so it can never be read as an option. A batch holds at most 20 
 | `batch.start` | action | `BatchPlan` → `BatchStatus`. Answers at once; the console follows it with `batch.status`. Starting the same id again returns the batch already known |
 | `batch.cancel` | action | `BatchStatusRequest { id }` → `[BatchStatus]`: stops the item running now and starts no more |
 
-Batches run one at a time, in the order they arrive; each item is checked again just before it runs. The start, and each
+Batches run one at a time, in the order they arrive; each item is checked again just before it runs. Each item in
+`BatchStatus` carries when it started and finished, and a failed one carries the last 40 lines (at most 4,000 characters)
+the tool printed (`output`), so the console can show why. That text goes only to the account's own devices, inside the
+end-to-end encrypted session. The start, and each
 item's outcome (done, skipped with the reason, failed, cancelled), are in the activity log, attributed to the device.
 `agent.capabilities` lists the operations and `installsAllowed` for this console. A refusal because the switch is off is
 `actionsDisabled` with the message "Installs are turned off on this Mac.", so older consoles understand it. Downloads come

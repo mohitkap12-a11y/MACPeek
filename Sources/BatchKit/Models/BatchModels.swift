@@ -102,12 +102,22 @@ public struct BatchItemState: Equatable, Codable, Sendable {
     public var progress: Double?
     /// Why it was skipped or failed, or what it is doing ("Downloading 12.4 of 43 GB").
     public var detail: String?
+    /// When it failed: the last lines the tool printed (Homebrew, the container engine), for the person to see why.
+    /// Nil from a MacPeek older than 0.6.1 and for items that did not fail.
+    public var output: String?
+    /// When this Mac started and finished it. Nil from an older MacPeek, or before it started.
+    public var startedAt: Date?
+    public var finishedAt: Date?
 
-    public init(item: BatchItem, phase: Phase = .queued, progress: Double? = nil, detail: String? = nil) {
+    public init(item: BatchItem, phase: Phase = .queued, progress: Double? = nil, detail: String? = nil, output: String? = nil,
+                startedAt: Date? = nil, finishedAt: Date? = nil) {
         self.item = item
         self.phase = phase
         self.progress = progress
         self.detail = detail
+        self.output = output
+        self.startedAt = startedAt
+        self.finishedAt = finishedAt
     }
 
     public var isFinished: Bool { [.done, .skipped, .failed, .cancelled].contains(phase) }

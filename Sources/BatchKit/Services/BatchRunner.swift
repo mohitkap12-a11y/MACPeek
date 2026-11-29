@@ -102,6 +102,7 @@ public actor BatchRunner {
                 break
             }
             setItem(id, position, .running, detail: nil)
+            update(id) { $0.items[position].startedAt = self.clock() }
             let installer = self.installer
             let task = Task { () -> BatchInstallResult in
                 await installer.install(item) { [weak self] fraction, detail in
@@ -115,9 +116,10 @@ public actor BatchRunner {
             case .done:
                 setItem(id, position, .done, detail: nil, progress: 1)
                 await log("Install \(item.title) (batch “\(plan.name)”)", "Done")
-            case .failed(let reason):
+            case .failed(let reason, let output):
                 let phase: BatchItemState.Phase = cancelled.contains(id) ? .cancelled : .failed
                 setItem(id, position, phase, detail: reason)
+                update(id) { $0.items[position].output = output }
                 await log("Install \(item.title) (batch “\(plan.name)”)", phase == .cancelled ? "Cancelled" : "Failed: \(reason)")
             }
         }
@@ -140,6 +142,7 @@ public actor BatchRunner {
             status.items[position].phase = phase
             status.items[position].detail = detail
             if let progress { status.items[position].progress = progress }
+            if status.items[position].isFinished { status.items[position].finishedAt = clock() }
         }
     }
 
