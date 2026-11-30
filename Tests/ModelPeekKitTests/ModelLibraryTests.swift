@@ -143,6 +143,24 @@ final class ModelLibraryTests: XCTestCase {
         XCTAssertFalse(api.keys.contains("DELETE 11434 /api/delete"))
     }
 
+    func testOllamaActionsRefuseWhenLoadedStateIsUnknown() async {
+        for answer in [(500, "oops"), (200, "not json")] {
+            let api = standardAPI()
+            api.answers["GET 11434 /api/ps"] = answer
+            api.answers["DELETE 11434 /api/delete"] = (200, "")
+            let model = StoredModel(runner: .ollama, name: "llama3.2:latest", digest: "a80c4f17acd5", isLoaded: false)
+            guard case .failed = await library(api).perform(.delete, on: model) else { return XCTFail("deleted without knowing it is unloaded") }
+            XCTAssertFalse(api.keys.contains("DELETE 11434 /api/delete"))
+            let snapshot = await library(api).library()
+            XCTAssertEqual(snapshot.libraries.first?.models.count, 2, "still listed")
+            XCTAssertNotNil(snapshot.libraries.first?.note)
+        }
+        let api = standardAPI()
+        api.answers.removeValue(forKey: "GET 11434 /api/ps")
+        let model = StoredModel(runner: .ollama, name: "nomic-embed-text:latest", digest: "0a109f422b47", isLoaded: false)
+        guard case .failed = await library(api).perform(.delete, on: model) else { return XCTFail("deleted when /api/ps did not answer") }
+    }
+
     func testOllamaErrorIsShown() async {
         let api = standardAPI()
         api.answers["DELETE 11434 /api/delete"] = (404, #"{"error":"model 'x' not found"}"#)

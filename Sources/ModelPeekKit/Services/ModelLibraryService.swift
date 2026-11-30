@@ -83,7 +83,9 @@ public struct SystemModelLibrary: ModelLibraryReading, ModelControlling {
     public func library() async -> ModelLibrarySnapshot {
         var libraries: [RunnerLibrary] = []
         switch await ollamaModels() {
-        case .success(let models): libraries.append(RunnerLibrary(runner: .ollama, models: models, note: nil))
+        case .success(let (models, loadedKnown)):
+            libraries.append(RunnerLibrary(runner: .ollama, models: models,
+                                           note: loadedKnown ? nil : "Ollama did not say which models are loaded, so none can be unloaded or deleted right now."))
         case .failure:
             if ollamaInstalled {
                 libraries.append(RunnerLibrary(runner: .ollama, models: [],
@@ -113,17 +115,19 @@ public struct SystemModelLibrary: ModelLibraryReading, ModelControlling {
 
     private struct Unanswered: Error {}
 
-    private func ollamaModels() async -> Result<[StoredModel], Error> {
+    /// Ollama's models, and whether `/api/ps` answered so `isLoaded` can be trusted. When it did not, every model looks
+    /// unloaded, so actions refuse rather than delete a model that may be loaded.
+    private func ollamaModels() async -> Result<([StoredModel], loadedKnown: Bool), Error> {
         do {
             let (status, tags) = try await api.send("GET", port: Self.ollamaPort, path: "/api/tags", body: nil, timeout: Self.listTimeout)
             guard (200..<300).contains(status) else { return .failure(LocalAPIError.badStatus(status)) }
-            var loaded: Set<String> = []
+            var loaded: Set<String>?
             if let (psStatus, ps) = try? await api.send("GET", port: Self.ollamaPort, path: "/api/ps", body: nil, timeout: Self.listTimeout),
-               (200..<300).contains(psStatus) {
-                loaded = Set((OllamaPSParser.parse(ps) ?? []).map(\.name))
+               (200..<300).contains(psStatus), let running = OllamaPSParser.parse(ps) {
+                loaded = Set(running.map(\.name))
             }
-            guard let models = OllamaTagsParser.parse(tags, loaded: loaded) else { return .failure(Unanswered()) }
-            return .success(models.sorted { $0.name < $1.name })
+            guard let models = OllamaTagsParser.parse(tags, loaded: loaded ?? []) else { return .failure(Unanswered()) }
+            return .success((models.sorted { $0.name < $1.name }, loadedKnown: loaded != nil))
         } catch {
             return .failure(error)
         }
@@ -173,7 +177,19 @@ public struct SystemModelLibrary: ModelLibraryReading, ModelControlling {
     private struct Refusal: Error { let result: ModelActionResult }
 
     private func find(_ model: StoredModel) async -> Result<StoredModel, Refusal> {
-        let listed: Result<[StoredModel], Error> = model.runner == .ollama ? await ollamaModels() : await lmStudioModels(withSizes: false)
+        let listed: Result<[StoredModel], Error>
+        if model.runner == .ollama {
+            switch await ollamaModels() {
+            case .success(let (models, loadedKnown)):
+                guard loadedKnown else {
+                    return .failure(Refusal(result: .failed("Ollama did not say which models are loaded, so MacPeek did nothing. Try again.")))
+                }
+                listed = .success(models)
+            case .failure(let error): listed = .failure(error)
+            }
+        } else {
+            listed = await lmStudioModels(withSizes: false)
+        }
         switch listed {
         case .failure:
             return .failure(Refusal(result: .failed(model.runner == .ollama ? "Ollama isn't running." : "LM Studio's local server is off.")))
