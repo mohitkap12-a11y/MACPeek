@@ -20,7 +20,8 @@ public extension BatchInstalling {
 
 public enum BatchInstallResult: Equatable, Sendable {
     case done
-    case failed(String)
+    /// Why, in a sentence, and the last lines the tool printed when there are any.
+    case failed(String, output: String? = nil)
 }
 
 /// What the installer needs to know about this Mac and where its tools are.
@@ -185,11 +186,16 @@ public struct SystemBatchInstaller: BatchInstalling {
         } catch {
             return .failed(error is CancellationError || (error as? CommandError) == .cancelled ? "Cancelled." : "Homebrew did not finish.")
         }
-        guard output.status == 0 else { return .failed(Self.brewFailure(item, output: output)) }
+        guard output.status == 0 else {
+            return .failed(Self.brewFailure(item, output: output), output: Self.tail(output.stdout + "\n" + output.stderr))
+        }
         if item.startService {
             await progress(nil, "Starting \(item.name)")
             let service = try? await quick.run("/usr/bin/env", Self.brewArguments(brew: brew, Self.brewService(item)))
-            guard service?.status == 0 else { return .failed("Installed, but Homebrew could not start \(item.name) as a service.") }
+            guard service?.status == 0 else {
+                return .failed("Installed, but Homebrew could not start \(item.name) as a service.",
+                               output: service.flatMap { Self.tail($0.stdout + "\n" + $0.stderr) })
+            }
         }
         return .done
     }
@@ -253,17 +259,26 @@ public struct SystemBatchInstaller: BatchInstalling {
         guard output.status == 0 else {
             let text = output.stderr.lowercased()
             if text.contains("cannot connect") || text.contains("is the docker daemon running") {
-                return .failed("The container engine isn't running on this Mac.")
+                return .failed("The container engine isn't running on this Mac.", output: Self.tail(output.stderr))
             }
             if text.contains("not found") || text.contains("manifest unknown") || text.contains("denied") {
-                return .failed("The registry has no image \(item.name), or it needs a sign-in.")
+                return .failed("The registry has no image \(item.name), or it needs a sign-in.", output: Self.tail(output.stderr))
             }
-            return .failed("Could not pull \(item.name).")
+            return .failed("Could not pull \(item.name).", output: Self.tail(output.stderr))
         }
         return .done
     }
 
     // MARK: Helpers
+
+    /// The last `lines` non-empty lines of a tool's output, at most `characters` long, or nil when it printed nothing.
+    /// Shown only to the account's own devices, over the end-to-end encrypted session.
+    static func tail(_ text: String, lines: Int = 40, characters: Int = 4_000) -> String? {
+        let kept = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !kept.isEmpty else { return nil }
+        let joined = kept.suffix(lines).joined(separator: "\n")
+        return joined.count > characters ? "…" + String(joined.suffix(characters)) : joined
+    }
 
     static func gb(_ bytes: UInt64) -> String {
         let value = Double(bytes) / 1_000_000_000

@@ -193,13 +193,20 @@ final class BatchInstallerTests: XCTestCase {
         XCTAssertFalse(runner.calls.joined().contains("sudo"))
     }
 
+    func testAServiceThatWontStartKeepsItsOutput() async {
+        let runner = RuleRunner([(["install"], ok), (["services", "start"], CommandOutput(stdout: "", stderr: "Error: Failure while executing launchctl", status: 1))])
+        let result = await installer(runner).install(BatchItem(kind: .brewFormula, name: "ollama", startService: true)) { _, _ in }
+        XCTAssertEqual(result, .failed("Installed, but Homebrew could not start ollama as a service.", output: "Error: Failure while executing launchctl"))
+    }
+
     func testBrewFailuresGetPlainMessages() async {
         let sudo = RuleRunner([(["install"], CommandOutput(stdout: "", stderr: "sudo: a password is required", status: 1))])
         let result = await installer(sudo).install(BatchItem(kind: .brewCask, name: "some-driver")) { _, _ in }
-        XCTAssertEqual(result, .failed("some-driver needs an administrator password to install. Batches never use one."))
+        XCTAssertEqual(result, .failed("some-driver needs an administrator password to install. Batches never use one.",
+                                       output: "sudo: a password is required"))
         let missing = RuleRunner([(["install"], CommandOutput(stdout: "", stderr: "Error: No available formula with the name \"nope\".", status: 1))])
         let second = await installer(missing).install(BatchItem(kind: .brewFormula, name: "nope")) { _, _ in }
-        XCTAssertEqual(second, .failed("Homebrew has no package named nope."))
+        XCTAssertEqual(second, .failed("Homebrew has no package named nope.", output: "Error: No available formula with the name \"nope\"."))
     }
 
     func testModelPullReportsProgress() async {
@@ -225,6 +232,14 @@ final class BatchInstallerTests: XCTestCase {
         let result = await installer(runner).install(BatchItem(kind: .containerImage, name: "redis:8")) { _, _ in }
         XCTAssertEqual(result, .done)
         XCTAssertEqual(runner.calls.last, ["/usr/local/bin/docker", "pull", "redis:8"])
+    }
+
+    func testOutputTailKeepsTheLastLines() {
+        XCTAssertNil(SystemBatchInstaller.tail("\n  \n"))
+        let many = (1...100).map { "line \($0)" }.joined(separator: "\n")
+        let tail = SystemBatchInstaller.tail(many, lines: 3)
+        XCTAssertEqual(tail, "line 98\nline 99\nline 100")
+        XCTAssertEqual(SystemBatchInstaller.tail(String(repeating: "x", count: 50), characters: 10), "…xxxxxxxxxx")
     }
 
     func testInvalidItemsNeverRun() async {
@@ -285,7 +300,7 @@ private final class ScriptedInstaller: BatchInstalling, @unchecked Sendable {
         if Task.isCancelled { return .failed("Cancelled.") }
         lock.lock(); _installed.append(item.name); lock.unlock()
         await progress(0.5, "Halfway")
-        return failures.contains(item.name) ? .failed("Broke") : .done
+        return failures.contains(item.name) ? .failed("Broke", output: "line 1\nline 2") : .done
     }
 }
 
@@ -325,6 +340,10 @@ final class BatchRunnerTests: XCTestCase {
         XCTAssertEqual(status.items.map(\.phase), [.skipped, .done, .skipped, .failed])
         XCTAssertEqual(status.items[0].detail, "Already installed")
         XCTAssertEqual(status.items[3].detail, "Broke")
+        XCTAssertEqual(status.items[3].output, "line 1\nline 2")
+        XCTAssertNotNil(status.items[1].startedAt)
+        XCTAssertNotNil(status.items[1].finishedAt)
+        XCTAssertNil(status.items[1].output)
         XCTAssertEqual(status.startedBy, "Studio MacBook")
         XCTAssertEqual(installer.installed, ["uv", "bad"])
         let lines = await book.lines
@@ -365,6 +384,9 @@ final class BatchRunnerTests: XCTestCase {
         let first = await runner.status(id: "first").first!
         XCTAssertEqual(first.phase, .cancelled)
         XCTAssertEqual(first.items.map(\.phase), [.cancelled, .cancelled])
+        XCTAssertTrue(first.items.allSatisfy { $0.finishedAt != nil })
+        let queued = await runner.status(id: "second").first!
+        XCTAssertTrue(queued.items.allSatisfy { $0.finishedAt != nil })
         XCTAssertEqual(installer.installed, [])
         let unknown = await runner.cancel(id: "nope")
         XCTAssertNil(unknown)

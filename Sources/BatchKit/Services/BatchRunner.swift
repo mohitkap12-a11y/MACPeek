@@ -84,7 +84,10 @@ public actor BatchRunner {
         for (position, item) in plan.items.enumerated() {
             if cancelled.contains(id) {
                 update(id) { status in
-                    for i in position..<status.items.count where !status.items[i].isFinished { status.items[i].phase = .cancelled }
+                    for i in position..<status.items.count where !status.items[i].isFinished {
+                        status.items[i].phase = .cancelled
+                        status.items[i].finishedAt = self.clock()
+                    }
                 }
                 break
             }
@@ -102,6 +105,7 @@ public actor BatchRunner {
                 break
             }
             setItem(id, position, .running, detail: nil)
+            update(id) { $0.items[position].startedAt = self.clock() }
             let installer = self.installer
             let task = Task { () -> BatchInstallResult in
                 await installer.install(item) { [weak self] fraction, detail in
@@ -115,9 +119,10 @@ public actor BatchRunner {
             case .done:
                 setItem(id, position, .done, detail: nil, progress: 1)
                 await log("Install \(item.title) (batch “\(plan.name)”)", "Done")
-            case .failed(let reason):
+            case .failed(let reason, let output):
                 let phase: BatchItemState.Phase = cancelled.contains(id) ? .cancelled : .failed
                 setItem(id, position, phase, detail: reason)
+                update(id) { $0.items[position].output = output }
                 await log("Install \(item.title) (batch “\(plan.name)”)", phase == .cancelled ? "Cancelled" : "Failed: \(reason)")
             }
         }
@@ -140,6 +145,7 @@ public actor BatchRunner {
             status.items[position].phase = phase
             status.items[position].detail = detail
             if let progress { status.items[position].progress = progress }
+            if status.items[position].isFinished { status.items[position].finishedAt = clock() }
         }
     }
 
@@ -147,7 +153,10 @@ public actor BatchRunner {
         batches[index].phase = phase
         batches[index].finishedAt = clock()
         if phase == .cancelled {
-            for i in batches[index].items.indices where !batches[index].items[i].isFinished { batches[index].items[i].phase = .cancelled }
+            for i in batches[index].items.indices where !batches[index].items[i].isFinished {
+                batches[index].items[i].phase = .cancelled
+                batches[index].items[i].finishedAt = batches[index].finishedAt
+            }
         }
     }
 

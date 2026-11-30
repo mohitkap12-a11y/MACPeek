@@ -4,6 +4,9 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 ### Added
+- Batches report when each item started and finished, and for a failed item the last lines Homebrew or the container
+  engine printed, so MacPeek Remote can show why it failed.
+### Added
 - **Batches from MacPeek Remote** (`BatchKit`, `batch.*` operations): with the new **Allow installs** switch on (off by
   default, needs Allow actions), devices of the Mac's account can install Homebrew formulae and casks, Ollama models and
   container images in one batch, on the local network or through the relay. Each item is checked first (tool missing,
