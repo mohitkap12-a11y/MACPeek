@@ -41,6 +41,7 @@ public struct AgentReaders: Sendable {
     public var images: @Sendable () async throws -> ImageSnapshot
     public var gpu: @Sendable () async throws -> GPUSnapshot
     public var models: @Sendable () async throws -> ModelSnapshot
+    public var modelLibrary: @Sendable () async throws -> ModelLibrarySnapshot
     public var volumeIO: @Sendable () throws -> [VolumeIOCounters]
     /// Temperatures, fans and power.
     public var sensors: @Sendable () throws -> SensorSnapshot = { SystemSensorShared.reader.read() }
@@ -79,6 +80,7 @@ public struct AgentReaders: Sendable {
                 images: @escaping @Sendable () async throws -> ImageSnapshot = { throw RemoteError(.unavailable, "This Mac does not report that.") },
                 gpu: @escaping @Sendable () async throws -> GPUSnapshot = { throw RemoteError(.unavailable, "This Mac does not report that.") },
                 models: @escaping @Sendable () async throws -> ModelSnapshot = { throw RemoteError(.unavailable, "This Mac does not report that.") },
+                modelLibrary: @escaping @Sendable () async throws -> ModelLibrarySnapshot = { throw RemoteError(.unavailable, "This Mac does not report that.") },
                 volumeIO: @escaping @Sendable () throws -> [VolumeIOCounters] = { throw RemoteError(.unavailable, "This Mac does not report that.") }) {
         self.device = device
         self.cpuTopology = cpuTopology
@@ -102,6 +104,7 @@ public struct AgentReaders: Sendable {
         self.images = images
         self.gpu = gpu
         self.models = models
+        self.modelLibrary = modelLibrary
         self.volumeIO = volumeIO
     }
 
@@ -134,7 +137,8 @@ public struct AgentReaders: Sendable {
                             openFiles: { entry in try await insight.openFiles(of: entry, limit: 300) },
                             containers: { try await containers.read() }, images: { try await SystemImageReader().snapshot() },
                             gpu: { try await gpu.read() },
-                            models: { try await models.read() }, volumeIO: { try volumeIO.read() })
+                            models: { try await models.read() }, modelLibrary: { await SystemModelLibrary().library() },
+                            volumeIO: { try volumeIO.read() })
     }
 }
 
@@ -146,6 +150,7 @@ public struct AgentActions: Sendable {
     public var containerAction: @Sendable (ContainerAction, ContainerInfo, ContainerEngineKind) async -> ContainerActionResult
     public var imageRemove: @Sendable (ImageInfo) async -> ContainerActionResult
     public var containerRun: @Sendable (ImageInfo, ContainerRunOptions) async -> ContainerRunResult
+    public var modelAction: @Sendable (ModelAction, StoredModel) async -> ModelActionResult
 
     public init(freePort: @escaping @Sendable (PortInfo, Bool) async -> TerminationResult,
                 quitProcess: @escaping @Sendable (ProcessEntry, Bool) async -> TerminationResult,
@@ -157,17 +162,21 @@ public struct AgentActions: Sendable {
                 },
                 containerRun: @escaping @Sendable (ImageInfo, ContainerRunOptions) async -> ContainerRunResult = { _, _ in
                     .failed("This Mac does not manage containers.")
+                },
+                modelAction: @escaping @Sendable (ModelAction, StoredModel) async -> ModelActionResult = { _, _ in
+                    .failed("This Mac does not manage models.")
                 }) {
         self.freePort = freePort
         self.quitProcess = quitProcess
         self.containerAction = containerAction
         self.imageRemove = imageRemove
         self.containerRun = containerRun
+        self.modelAction = modelAction
     }
 
     public static func system() -> AgentActions {
         let kill = KillService(discovery: LsofPortDiscovery()), terminator = ProcessTerminator()
-        let containers = SystemContainerController(), images = SystemImageController()
+        let containers = SystemContainerController(), images = SystemImageController(), models = SystemModelLibrary()
         return AgentActions(freePort: { port, force in force ? await kill.forceTerminate(port) : await kill.terminate(port) },
                             quitProcess: { entry, force in
                                 force ? await terminator.forceTerminate(entry) : await terminator.terminate(entry)
@@ -176,7 +185,8 @@ public struct AgentActions: Sendable {
                                 await containers.perform(action, on: container, engine: engine)
                             },
                             imageRemove: { image in await images.remove(image) },
-                            containerRun: { image, options in await images.run(image, options: options) })
+                            containerRun: { image, options in await images.run(image, options: options) },
+                            modelAction: { action, model in await models.perform(action, on: model) })
     }
 }
 
@@ -275,6 +285,7 @@ public struct RequestHandler: Sendable {
         case .images: return try request.response(try await readers.images())
         case .gpu: return try request.response(try await readers.gpu())
         case .models: return try request.response(try await readers.models())
+        case .modelLibrary: return try request.response(try await readers.modelLibrary())
         case .sensors: return try request.response(try readers.sensors())
         case .vitalsHistory:
             let body = try request.body(VitalsHistoryRequest.self)
@@ -373,6 +384,23 @@ public struct RequestHandler: Sendable {
                 case .failed(let reason): outcome = "Failed: \(reason)"
                 }
                 return (try request.response(ContainerRunResponse(result: result)), ActionRecord(event: event, outcome: outcome))
+            case .modelAction:
+                let body = try request.body(ModelActionRequest.self)
+                event = "\(body.action.title) \(body.model.runner.displayName) model \(body.model.name)"
+                if let refusal = refusal(console: console, settings: settings) {
+                    return (request.failure(refusal), ActionRecord(event: event, outcome: "Refused: \(refusal.message)"))
+                }
+                if let problem = ModelManagement.problem(with: body.model) {
+                    return (request.failure(RemoteError(.invalidPayload, problem)), ActionRecord(event: event, outcome: "Refused: \(problem)"))
+                }
+                let result = await actions.modelAction(body.action, body.model)
+                let outcome: String
+                switch result {
+                case .done: outcome = "Done"
+                case .changed(let reason): outcome = "Refused: \(reason)"
+                case .failed(let reason): outcome = "Failed: \(reason)"
+                }
+                return (try request.response(ModelActionResponse(result: result)), ActionRecord(event: event, outcome: outcome))
             case .batchStart:
                 let plan = try request.body(BatchPlan.self)
                 event = "Start batch “\(plan.name)” (\(plan.items.count) \(plan.items.count == 1 ? "item" : "items"))"

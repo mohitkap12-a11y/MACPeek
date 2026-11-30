@@ -2,7 +2,8 @@
 import SwiftUI
 import MacPeekCore
 
-/// ModelPeek as a MacPeek utility: read-only. Reads only while its screen is visible.
+/// ModelPeek as a MacPeek utility. Reads only while its screen is visible; unloads or deletes an Ollama or LM Studio
+/// model only when the person confirms.
 @MainActor
 final class ModelPeekModule: UtilityModule {
     let info = UtilityCatalog.modelPeek

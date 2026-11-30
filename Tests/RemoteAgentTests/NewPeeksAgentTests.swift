@@ -49,6 +49,7 @@ final class NewPeeksAgentTests: XCTestCase {
             images: { ImageSnapshot(executable: "/usr/local/bin/docker", context: nil, status: .running, images: [Self.image]) },
             gpu: { Self.gpuSnapshot },
             models: { ModelSnapshot(runners: []) },
+            modelLibrary: { ModelLibrarySnapshot(libraries: [RunnerLibrary(runner: .ollama, models: [Self.storedModel], note: nil)]) },
             volumeIO: { [VolumeIOCounters(path: "/Volumes/Backup", device: "disk4", bytesRead: 10, bytesWritten: 20)] })
         let actions = AgentActions(freePort: { _, _ in .terminated }, quitProcess: { _, _ in .terminated },
                                    containerAction: { action, container, _ in
@@ -62,9 +63,16 @@ final class NewPeeksAgentTests: XCTestCase {
                                    containerRun: { image, options in
                                        await calls.add("run \(image.target) \(options.name ?? "-")")
                                        return .started(containerID: String(repeating: "c", count: 64))
+                                   },
+                                   modelAction: { action, model in
+                                       await calls.add("\(action.rawValue) \(model.name)")
+                                       return .done
                                    })
         return RequestHandler(readers: readers, actions: actions, agentVersion: "0.4.0")
     }
+
+    private static let storedModel = StoredModel(runner: .ollama, name: "llama3.2:latest", sizeBytes: 2_000_000_000, digest: "a80c4f17acd5",
+                                                 isLoaded: true)
 
     private func console(_ role: ConsoleRole) -> PairedConsole {
         PairedConsole(identity: DeviceIdentity(name: "Laptop").publicIdentity, role: role, pairedAt: Date())
@@ -194,6 +202,34 @@ final class NewPeeksAgentTests: XCTestCase {
         }
         let performed = await calls.actions
         XCTAssertTrue(performed.isEmpty)
+    }
+
+    func testModelLibraryIsReadAndModelActionsAreGated() async throws {
+        XCTAssertTrue(Operation.reads.contains(.modelLibrary))
+        XCTAssertTrue(Operation.actions.contains(.modelAction))
+        let calls = Calls()
+        let handler = handler(calls)
+        let listed = await handler.handle(.request(.modelLibrary), from: console(.viewOnly), settings: allowed)
+        XCTAssertEqual(try listed.response.body(ModelLibrarySnapshot.self).modelCount, 1)
+
+        let unload = try Envelope.request(.modelAction, body: ModelActionRequest(action: .unload, model: Self.storedModel))
+        let viewOnly = await handler.handle(unload, from: console(.viewOnly), settings: allowed)
+        XCTAssertEqual(try viewOnly.response.body(RemoteError.self).code, .notPermitted)
+        let off = await handler.handle(unload, from: console(.viewAndAct), settings: RemoteSettings(isEnabled: true, allowActions: false))
+        XCTAssertEqual(try off.response.body(RemoteError.self).code, .actionsDisabled)
+        let bad = StoredModel(runner: .ollama, name: "--help", isLoaded: false)
+        let invalid = await handler.handle(try .request(.modelAction, body: ModelActionRequest(action: .delete, model: bad)),
+                                           from: console(.viewAndAct), settings: allowed)
+        XCTAssertEqual(try invalid.response.body(RemoteError.self).code, .invalidPayload)
+        let none = await calls.actions
+        XCTAssertTrue(none.isEmpty)
+
+        let done = await handler.handle(unload, from: console(.viewAndAct), settings: allowed)
+        XCTAssertEqual(try done.response.body(ModelActionResponse.self).result, .done)
+        XCTAssertEqual(done.record?.event, "Unload Ollama model llama3.2:latest")
+        XCTAssertEqual(done.record?.outcome, "Done")
+        let performed = await calls.actions
+        XCTAssertEqual(performed, ["unload llama3.2:latest"])
     }
 
     func testIntervalSamplerPassesThePreviousState() async throws {

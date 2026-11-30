@@ -5,6 +5,7 @@ import ProcessPeekKit
 import ContainerPeekKit
 import RemoteCrypto
 import BatchKit
+import ModelPeekKit
 
 /// What a MacPeek Remote console and a Mac's agent say to each other. Version 2 (accounts) only adds: the envelope
 /// stays at version 1, so older consoles and agents keep talking, and an agent that speaks version 2 lists the
@@ -56,6 +57,10 @@ public struct Operation: RawRepresentable, Hashable, Codable, Sendable, Expressi
     public static let gpu: Operation = "gpu.snapshot"
     /// Local LLM runners and their loaded models (ModelPeek).
     public static let models: Operation = "models.snapshot"
+    /// The models Ollama and LM Studio have on disk, loaded or not (`ModelLibrarySnapshot`).
+    public static let modelLibrary: Operation = "models.library"
+    /// Unloads or deletes one Ollama or LM Studio model. Body: `ModelActionRequest`.
+    public static let modelAction: Operation = "models.action"
     /// Temperatures, fans and whole-Mac power (CPUPeek, GPUPeek). Answer: `SensorSnapshot`.
     public static let sensors: Operation = "sensors.snapshot"
     /// The Mac's own 24-hour history of CPU, memory, network, GPU, temperature and power. Body: `VitalsHistoryRequest`;
@@ -95,10 +100,10 @@ public struct Operation: RawRepresentable, Hashable, Codable, Sendable, Expressi
     public static let reads: [Operation] = [.capabilities, .deviceInfo, .cpuTopology, .cpuSnapshot, .memoryStats, .processUsage,
                                             .diskVolumes, .networkCounters, .networkSnapshot, .ports, .processes, .sleep,
                                             .dnsConfiguration, .dnsProbe, .networkExtras, .dnsOverrides, .bluetooth,
-                                            .processOrigin, .processOpenFiles, .containers, .images, .gpu, .models, .diskIO,
+                                            .processOrigin, .processOpenFiles, .containers, .images, .gpu, .models, .modelLibrary, .diskIO,
                                             .sensors, .vitalsHistory, .alerts, .batchPreflight, .batchStatus]
     public static let actions: [Operation] = [.freePort, .quitProcess, .containerAction, .imageRemove, .containerRun,
-                                              .batchStart, .batchCancel]
+                                              .batchStart, .batchCancel, .modelAction]
     /// Account operations: answered by the agent itself, not gated by "Allow actions".
     public static let workspace: [Operation] = [.workspaceStatus, .workspaceRevocations]
     /// Answered by the connection itself, which becomes the tunnel; gated by "Allow tunnels", not "Allow actions".
@@ -406,6 +411,26 @@ public struct ImageRemoveResponse: Equatable, Codable, Sendable {
     public let result: ContainerActionResult
 
     public init(result: ContainerActionResult) {
+        self.result = result
+    }
+}
+
+/// `models.action`: the model as the console saw it. The Mac lists the runner's models again and refuses if it is gone,
+/// changed (another digest), or the action does not apply (unloading a model that is not loaded, deleting a loaded one).
+public struct ModelActionRequest: Equatable, Codable, Sendable {
+    public let action: ModelAction
+    public let model: StoredModel
+
+    public init(action: ModelAction, model: StoredModel) {
+        self.action = action
+        self.model = model
+    }
+}
+
+public struct ModelActionResponse: Equatable, Codable, Sendable {
+    public let result: ModelActionResult
+
+    public init(result: ModelActionResult) {
         self.result = result
     }
 }

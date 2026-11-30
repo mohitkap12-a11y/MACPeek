@@ -23,7 +23,14 @@ public enum LocalAPIError: Error, Equatable, LocalizedError {
     }
 }
 
-public struct LoopbackAPIClient: LocalAPIFetching {
+/// Sends one request to a runner's API on this Mac, for the actions (unload, delete). Same rules as `LocalAPIFetching`:
+/// `127.0.0.1` only, no proxy. Answers with the HTTP status and body, whatever the status, so the runner's own error
+/// message can be shown.
+public protocol LocalAPISending: Sendable {
+    func send(_ method: String, port: Int, path: String, body: Data?, timeout: TimeInterval) async throws -> (status: Int, data: Data)
+}
+
+public struct LoopbackAPIClient: LocalAPIFetching, LocalAPISending {
     private let timeout: TimeInterval
 
     public init(timeout: TimeInterval = 2) {
@@ -31,7 +38,13 @@ public struct LoopbackAPIClient: LocalAPIFetching {
     }
 
     public func get(port: Int, path: String) async throws -> Data {
-        guard path.hasPrefix("/"), !path.contains("@"), (1...65535).contains(port),
+        let (status, data) = try await send("GET", port: port, path: path, body: nil, timeout: timeout)
+        guard (200..<300).contains(status) else { throw LocalAPIError.badStatus(status) }
+        return data
+    }
+
+    public func send(_ method: String, port: Int, path: String, body: Data?, timeout: TimeInterval) async throws -> (status: Int, data: Data) {
+        guard path.hasPrefix("/"), !path.contains("@"), (1...65535).contains(port), ["GET", "POST", "DELETE"].contains(method),
               let url = URL(string: "http://127.0.0.1:\(port)\(path)") else { throw LocalAPIError.invalidPath }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = timeout
@@ -41,16 +54,19 @@ public struct LoopbackAPIClient: LocalAPIFetching {
         let session = URLSession(configuration: configuration)
         defer { session.finishTasksAndInvalidate() }
         var request = URLRequest(url: url)
-        request.httpMethod = "GET"
+        request.httpMethod = method
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
         let (data, response): (Data, URLResponse) = try await withCheckedThrowingContinuation { continuation in
             session.dataTask(with: request) { data, response, error in
                 if let error { continuation.resume(throwing: error) }
-                else if let data, let response { continuation.resume(returning: (data, response)) }
+                else if let response { continuation.resume(returning: (data ?? Data(), response)) }
                 else { continuation.resume(throwing: URLError(.badServerResponse)) }
             }.resume()
         }
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) { throw LocalAPIError.badStatus(http.statusCode) }
-        return data
+        return ((response as? HTTPURLResponse)?.statusCode ?? 200, data)
     }
 }
 

@@ -100,12 +100,14 @@ person MacPeek runs as, which a console uses for SSH), `cpu.topology`, `cpu.snap
 `network.extras` (proxy, VPN, Tailscale, remembered Wi-Fi networks), `dns.overrides` (`/etc/hosts`, `/etc/resolver`),
 `bluetooth.devices` (devices and battery levels, never addresses), `processes.origin` and `processes.openFiles` (both carry the
 process the console saw and are answered only while that PID still belongs to it, same start time), `containers.snapshot`,
-`gpu.snapshot`, `models.snapshot`, `sensors.snapshot` (temperatures, fans and whole-Mac power), `vitals.history` (body
+`gpu.snapshot`, `models.snapshot`, `models.library` (the models Ollama and LM Studio have on disk), `sensors.snapshot` (temperatures, fans and whole-Mac power), `vitals.history` (body
 `VitalsHistoryRequest { since, maximumCount }`, capped at 1,440 points: the Mac's own 24-hour history, unavailable while the
 person has history off) and `alerts.recent` (the alerts the Mac raised itself, newest first, unavailable while alerts are
 off). Container logs are not offered remotely. Actions are `ports.free`, `processes.quit` and
 `containers.action` (start, stop, restart, pause, resume or remove one container; the container ID must be 12–64 hex
-characters and the Mac re-lists it and refuses if it is gone, renamed or in the wrong state); they carry the row the console
+characters and the Mac re-lists it and refuses if it is gone, renamed or in the wrong state) and `models.action`
+(body `ModelActionRequest { action: unload | delete, model }` for an Ollama or LM Studio model; the Mac lists the runner's
+models again and refuses if the model is gone, has another digest, is not loaded (unload) or is loaded (delete)); they carry the row the console
 saw, which the Mac re-validates before acting, and need a role that may act with "Allow actions" on.
 Readings that need two samples (GPU time, power, container-VM and runner CPU) are kept by the agent between requests, so a
 rate covers the interval since the previous request from any console. A console checks `agent.capabilities` before using
