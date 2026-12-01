@@ -3,6 +3,8 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+
+## [0.6.0] - 2026-12-01
 ### Added
 - **ModelPeek manages downloaded models.** It lists the models Ollama and LM Studio have on disk (size, parameters,
   quantization, whether loaded) and can **unload** a loaded model or **delete** one after a confirmation. Ollama is asked
@@ -12,7 +14,6 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 - Remote: `models.library` (read) and `models.action` (action, needs **Allow actions**) do the same from MacPeek Remote.
 - Batches report when each item started and finished, and for a failed item the last lines Homebrew or the container
   engine printed, so MacPeek Remote can show why it failed.
-### Added
 - **Batches from MacPeek Remote** (`BatchKit`, `batch.*` operations): with the new **Allow installs** switch on (off by
   default, needs Allow actions), devices of the Mac's account can install Homebrew formulae and casks, Ollama models and
   container images in one batch, on the local network or through the relay. Each item is checked first (tool missing,
