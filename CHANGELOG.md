@@ -4,6 +4,12 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 ### Added
+- **ModelPeek manages downloaded models.** It lists the models Ollama and LM Studio have on disk (size, parameters,
+  quantization, whether loaded) and can **unload** a loaded model or **delete** one after a confirmation. Ollama is asked
+  through its own API (`keep_alive: 0` to unload, `DELETE /api/delete`); LM Studio unloads through its server or `lms`,
+  and a deleted LM Studio model's files are moved to the Trash, only from inside its models folder. A loaded model must
+  be unloaded before it can be deleted, and each action re-reads the runner and refuses if the model changed.
+- Remote: `models.library` (read) and `models.action` (action, needs **Allow actions**) do the same from MacPeek Remote.
 - Batches report when each item started and finished, and for a failed item the last lines Homebrew or the container
   engine printed, so MacPeek Remote can show why it failed.
 ### Added

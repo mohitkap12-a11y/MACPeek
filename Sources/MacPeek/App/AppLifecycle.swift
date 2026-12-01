@@ -106,7 +106,8 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         let containerStore = ContainerStore(reader: SystemContainerReader(usage: processUsageReader),
                                             controller: SystemContainerController(), settings: settings)
         // ModelPeek reads GPU clients without the power sampler: it only needs per-process GPU time.
-        let modelStore = ModelStore(reader: SystemModelReader(usage: processUsageReader, gpu: SystemGPUReader()), settings: settings)
+        let modelStore = ModelStore(reader: SystemModelReader(usage: processUsageReader, gpu: SystemGPUReader()),
+                                    library: SystemModelLibrary(), settings: settings)
 
         let registry = UtilityRegistry(modules: [
             PortPeekModule(store: portStore),

@@ -96,7 +96,7 @@ let package = Package(
         .target(name: "SensorsKit", path: "Sources/SensorsKit"),
         .target(name: "BatchKit", dependencies: ["MacPeekCore"], path: "Sources/BatchKit"),
         .target(name: "RemoteProtocol", dependencies: ["RemoteCrypto", "MacPeekCore", "PortPeekKit", "ProcessPeekKit", "ContainerPeekKit",
-                                                       "BatchKit"],
+                                                       "BatchKit", "ModelPeekKit"],
                 path: "Sources/RemoteProtocol"),
         .target(
             name: "RemoteAgent",

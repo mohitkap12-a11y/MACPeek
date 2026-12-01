@@ -153,13 +153,14 @@ public enum UtilityCatalog {
     )
     public static let modelPeek = UtilityInfo(
         id: "modelpeek", name: "ModelPeek", question: "Which local LLMs are loaded, and how much memory and GPU are they using?",
-        tagline: "See your local LLM runners and the models they have loaded.",
-        summary: "Finds Ollama, LM Studio, MLX, llama.cpp and llamafile processes, shows which models they have loaded, and how much memory, CPU and GPU each runner uses. Loaded models come from the runner's own local API where it has one (Ollama, LM Studio) and from its command line otherwise.",
+        tagline: "See your local LLM runners and their models, and unload or delete Ollama and LM Studio models.",
+        summary: "Finds Ollama, LM Studio, MLX, llama.cpp and llamafile processes, shows which models they have loaded, and how much memory, CPU and GPU each runner uses. Loaded models come from the runner's own local API where it has one (Ollama, LM Studio) and from its command line otherwise. Lists the models Ollama and LM Studio have downloaded, and unloads or deletes one after you confirm.",
         icon: "brain", category: .developer, availability: .available,
         reads: ["The process list (ps), only while ModelPeek is open; of a runner's command line only the model argument is used, never shown or stored",
                 "Memory and CPU time of runner processes your user can inspect (libproc), and their GPU time (ioreg)",
-                "Ollama's and LM Studio's local APIs on 127.0.0.1 (ports 11434 and 1234) while their processes run; nothing leaves your Mac"],
-        permissions: ["None"]
+                "Ollama's and LM Studio's local APIs on 127.0.0.1 (ports 11434 and 1234); nothing leaves your Mac",
+                "LM Studio's model list from its lms tool (sizes, and where a model's files are when you delete one)"],
+        permissions: ["None. Unloading and deleting go through Ollama's and LM Studio's own interfaces; LM Studio files go to the Trash."]
     )
 
     public static let all: [UtilityInfo] = [
