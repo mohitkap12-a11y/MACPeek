@@ -31,6 +31,13 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
       - name: Build
         run: swift build
       - name: Unit + integration tests
@@ -51,4 +58,11 @@ jobs:
     container: swift:5.9
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-linux-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          restore-keys: spm-linux-
       - run: swift test
