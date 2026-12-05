@@ -67,12 +67,6 @@ cap usb_profiler_text system_profiler SPUSBDataType
 cap thunderbolt_profiler_json system_profiler SPThunderboltDataType -json
 capsh ioreg_usb 'ioreg -p IOUSB -l -w0 | head -n 600'
 
-# BatteryPeek
-cap battery_profiler_json system_profiler SPPowerDataType -json
-cap pmset_batt pmset -g batt
-cap pmset_ps pmset -g ps
-capsh ioreg_battery 'ioreg -r -c AppleSmartBattery -w0'
-
 # SleepPeek
 cap pmset_assertions pmset -g assertions
 # (`pmset -g assertionslog` streams forever, so it is deliberately not captured)
