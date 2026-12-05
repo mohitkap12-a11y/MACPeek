@@ -34,7 +34,6 @@ inspecting and understanding the things macOS makes unnecessarily difficult to s
 | **DisplayPeek** | What display configuration am I actually running? | ✅ Available |
 | **USBPeek** | What is connected, and at what speed? | ✅ Available |
 | **NetPeek** | Is my network connection actually healthy? | ✅ Available |
-| **BatteryPeek** | What is my MacBook battery actually doing? | Coming soon |
 | **SleepPeek** | Why isn't my Mac sleeping? | ✅ Available |
 | **MemoryPeek** | Is my Mac actually running out of memory? | ✅ Available |
 | **CPUPeek** | What is making my Mac slow or hot right now? | ✅ Available |
@@ -136,8 +135,7 @@ Remote management is on. The protocol is described in [docs/remote.md](docs/remo
 
 ## Roadmap
 Seventeen utilities are built (PortPeek, FileLockPeek, DisplayPeek, USBPeek, SleepPeek, MemoryPeek, CPUPeek, ProcessPeek, DiskPeek,
-EnvPeek, NetPeek, DNSPeek, SoundPeek, UpdatePeek, GPUPeek, ContainerPeek, ModelPeek); 0.5.0 adds alerts, the menu-bar readout, 24-hour history, sensors and helper grouping. BatteryPeek is next (it needs a
-capture from a MacBook), then global search, accessibility and localization
+EnvPeek, NetPeek, DNSPeek, SoundPeek, UpdatePeek, GPUPeek, ContainerPeek, ModelPeek); 0.5.0 adds alerts, the menu-bar readout, 24-hour history, sensors and helper grouping. Next are global search, accessibility and localization
 polish → signed releases.
 
 ## MacPeek Remote

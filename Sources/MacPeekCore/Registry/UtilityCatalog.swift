@@ -36,14 +36,6 @@ public enum UtilityCatalog {
         reads: ["Network configuration (route, scutil, networksetup) and Wi-Fi details (system_profiler) while NetPeek is open; pings to your router and DNS servers only when you press Run checks"],
         permissions: ["None. macOS hides the Wi-Fi network name from apps without Location access, and MacPeek does not request it."]
     )
-    public static let batteryPeek = UtilityInfo(
-        id: "batterypeek", name: "BatteryPeek", question: "What is my MacBook battery actually doing?",
-        tagline: "Understand your MacBook battery.",
-        summary: "Shows charge, power source, charging state, cycle count and health indicators that macOS reports, without claiming precision it doesn't have.",
-        icon: "battery.100", category: .everyday, availability: .comingSoon,
-        reads: ["Battery and power-source information from macOS power services"],
-        permissions: ["None"]
-    )
     public static let sleepPeek = UtilityInfo(
         id: "sleeppeek", name: "SleepPeek", question: "Why isn't my Mac sleeping?",
         tagline: "Find out why your Mac isn't sleeping.",
@@ -164,7 +156,7 @@ public enum UtilityCatalog {
     )
 
     public static let all: [UtilityInfo] = [
-        portPeek, displayPeek, usbPeek, netPeek, batteryPeek, sleepPeek, memoryPeek, cpuPeek,
+        portPeek, displayPeek, usbPeek, netPeek, sleepPeek, memoryPeek, cpuPeek,
         fileLockPeek, processPeek, diskPeek, envPeek, dnsPeek,
         soundPeek, updatePeek, gpuPeek, containerPeek, modelPeek,
     ]

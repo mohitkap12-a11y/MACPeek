@@ -6,7 +6,7 @@ final class RegistryTests: XCTestCase {
         let ids = UtilityCatalog.all.map(\.id)
         XCTAssertEqual(ids.count, Set(ids).count)
         XCTAssertFalse(ids.contains("audiopeek"))
-        XCTAssertEqual(ids.count, 18)
+        XCTAssertEqual(ids.count, 17)
     }
 
     func testEveryUtilityIsFullyDescribed() {
