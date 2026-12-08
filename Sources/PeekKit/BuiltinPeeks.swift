@@ -147,12 +147,8 @@ public enum BuiltinPeeks {
               inputSchema: schema(["pid": ["type": "integer"]], required: ["pid"])),
     ])
     public static let env = manifest(UtilityCatalog.envPeek, widgets: [], tools: [])
-    public static let sound = manifest(UtilityCatalog.soundPeek, widgets: [
-        .init(id: "output", title: "Sound output", sizes: [.s, .m], refresh: 10),
-    ], tools: [])
-    public static let update = manifest(UtilityCatalog.updatePeek, widgets: [
-        .init(id: "updates", title: "Updates", sizes: [.s, .m], refresh: 3600),
-    ], tools: [])
+    public static let sound = manifest(UtilityCatalog.soundPeek, widgets: [], tools: [])
+    public static let update = manifest(UtilityCatalog.updatePeek, widgets: [], tools: [])
 
     /// In Settings order.
     public static let all: [PeekManifest] = [system, cpu, memory, gpu, disk, net, port, process, container, model, sleep, dns, usb,

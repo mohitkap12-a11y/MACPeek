@@ -54,14 +54,20 @@ public enum PeekCard: Codable, Equatable, Sendable {
             public var trailing: String?
             public var icon: String?
             public var tone: PeekTone?
-            /// A tool name run when the item's button is pressed, with `{"id": item.id}` as arguments.
+            /// A tool name run when the item's button is pressed, with `arguments` (default `{"id": item.id}`).
             public var action: String?
             public var actionTitle: String?
+            public var arguments: JSONValue?
+            /// 0...1: draws a thin bar under the row (disk use, battery…).
+            public var progress: Double?
             public init(id: String, title: String, subtitle: String? = nil, trailing: String? = nil, icon: String? = nil,
-                        tone: PeekTone? = nil, action: String? = nil, actionTitle: String? = nil) {
+                        tone: PeekTone? = nil, action: String? = nil, actionTitle: String? = nil, arguments: JSONValue? = nil,
+                        progress: Double? = nil) {
                 self.id = id; self.title = title; self.subtitle = subtitle; self.trailing = trailing; self.icon = icon
-                self.tone = tone; self.action = action; self.actionTitle = actionTitle
+                self.tone = tone; self.action = action; self.actionTitle = actionTitle; self.arguments = arguments; self.progress = progress
             }
+            /// What the action runs with.
+            public var actionArguments: JSONValue { arguments ?? ["id": .string(id)] }
         }
         public init(title: String? = nil, items: [Item], emptyText: String? = nil) {
             self.title = title; self.items = items; self.emptyText = emptyText

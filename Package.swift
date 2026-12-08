@@ -126,6 +126,12 @@ let package = Package(
                 path: "Sources/ControlTools"),
         // The `macpeek` command: `macpeek mcp` for agents, plus status, ports, kill and peek new|validate|preview|install.
         .executableTarget(name: "macpeek", dependencies: ["ControlKit", "PeekKit"], path: "Sources/MacPeekCLI"),
+        // The built-in peeks' Home widgets, drawn as cards from the same readers as MacPeek Remote and MCP.
+        .target(name: "HomeWidgets",
+                dependencies: ["PeekKit", "RemoteAgent", "MacPeekCore", "CPUPeekKit", "MemoryPeekKit", "DiskPeekKit", "NetPeekKit",
+                               "GPUPeekKit", "ContainerPeekKit", "ModelPeekKit", "SensorsKit", "VitalsKit", "USBPeekKit", "DNSPeekKit",
+                               "ProcessPeekKit", "PortPeekKit", "SleepPeekKit"],
+                path: "Sources/HomeWidgets"),
         // The one-file kit a peek is written with (copied into each new peek by `macpeek peek new`).
         .target(name: "MacPeekPluginKit", path: "Sources/MacPeekPluginKit"),
         // A tiny peek built with the kit; PeekKitTests runs it to check both ends of the protocol.
@@ -225,6 +231,9 @@ let package = Package(
                                    "ProcessPeekKit", "ContainerPeekKit", "CPUPeekKit", "MemoryPeekKit", "DiskPeekKit", "NetPeekKit", "SleepPeekKit",
                                    "macpeek-example-peek", "macpeek"],
                     path: "Tests/ControlToolsTests"),
+        .testTarget(name: "HomeWidgetsTests",
+                    dependencies: ["HomeWidgets", "PeekKit", "RemoteAgent", "MacPeekCore", "CPUPeekKit", "PortPeekKit", "ProcessPeekKit"],
+                    path: "Tests/HomeWidgetsTests"),
         .testTarget(name: "LookKitTests", dependencies: ["LookKit"], path: "Tests/LookKitTests"),
         .testTarget(name: "RemoteCryptoTests", dependencies: ["RemoteCrypto"], path: "Tests/RemoteCryptoTests"),
         .testTarget(name: "RemoteProtocolTests", dependencies: ["RemoteProtocol", "RemoteCrypto", "MacPeekCore", "PortPeekKit",

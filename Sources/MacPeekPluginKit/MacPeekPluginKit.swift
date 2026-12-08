@@ -78,11 +78,12 @@ public struct Card {
 
 public struct ListItem {
     public let json: [String: Any]
-    /// `action` names one of this peek's tools; MacPeek calls it with `{"id": id}`.
+    /// `action` names one of this peek's tools; MacPeek calls it with `arguments`, or `{"id": id}` without.
+    /// `progress` (0...1) draws a thin bar under the row.
     public init(id: String, title: String, subtitle: String? = nil, trailing: String? = nil, icon: String? = nil, tone: Tone? = nil,
-                action: String? = nil, actionTitle: String? = nil) {
+                action: String? = nil, actionTitle: String? = nil, arguments: [String: Any]? = nil, progress: Double? = nil) {
         json = compact(["id": id, "title": title, "subtitle": subtitle, "trailing": trailing, "icon": icon, "tone": tone?.rawValue,
-                        "action": action, "actionTitle": actionTitle])
+                        "action": action, "actionTitle": actionTitle, "arguments": arguments, "progress": progress])
     }
 }
 
