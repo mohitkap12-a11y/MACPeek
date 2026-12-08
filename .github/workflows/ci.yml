@@ -9,7 +9,8 @@ on:
       - "LICENSE"
       - ".gitignore"
   push:
-    branches: [main]
+    # TEMP (remove before PR): compile the redesign branch on macOS.
+    branches: [main, "claude/vigilant-rubin-kee6ws"]
     paths-ignore:
       - "docs/**"
       - "**.md"

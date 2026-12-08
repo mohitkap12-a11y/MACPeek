@@ -3,7 +3,7 @@ import SwiftUI
 import MacPeekCore
 import VitalsKit
 
-/// The main screen: ring tiles for CPU, Memory and Disk, then every other enabled utility as a row, grouped by
+/// All peeks: ring tiles for CPU, Memory and Disk, then every other enabled utility as a row, grouped by
 /// category, with a search field. The values are the one-shot readings taken when the popover opened; the last ones
 /// stay on screen until the new ones arrive, so the launcher never opens empty.
 struct LauncherView: View {
@@ -62,71 +62,16 @@ struct LauncherView: View {
                     .padding(.bottom, 12)
                 }
             }
-            RemoteIntroRow()
-            footer
         }
         .background(PeekTheme.ground)
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "waveform.path.ecg")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(PeekTheme.accent)
-                .accessibilityHidden(true)
-            Text("MacPeek").font(.system(size: 17, weight: .semibold))
-            Spacer()
-            if settings.historyEnabled {
-                HeaderButton(symbol: "chart.xyaxis.line", label: "History") { router.go(.history) }
-            }
-            HeaderButton(symbol: monitor.hasUnseenAlerts ? "bell.badge" : "bell",
-                         label: monitor.hasUnseenAlerts ? "Alerts, new" : "Alerts",
-                         tint: monitor.hasUnseenAlerts ? PeekTheme.red : nil) { router.go(.alerts) }
-            HeaderButton(symbol: "gearshape", label: "Settings") { router.go(.settings) }
+        PeekHeader(title: "All peeks", subtitle: "MacPeek's built-in peeks", onBack: { router.back() }) {
+            Button("Manage") { router.go(.manage) }.font(.system(size: 12))
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 14)
-        .padding(.bottom, 12)
     }
 
-    private var footer: some View {
-        HStack {
-            Button("Manage utilities") { router.go(.manage) }
-            Spacer()
-            Button { router.go(.support) } label: { Label("Support", systemImage: "heart") }
-                .help("Support MacPeek")
-            Button("About") { router.go(.about) }
-        }
-        .buttonStyle(.borderless)
-        .font(.system(size: 12))
-        .foregroundStyle(PeekTheme.muted)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .overlay(alignment: .top) { Rectangle().fill(PeekTheme.border).frame(height: 1) }
-    }
-}
-
-private struct HeaderButton: View {
-    let symbol: String
-    let label: String
-    var tint: Color? = nil
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(tint ?? PeekTheme.muted)
-                .frame(width: 32, height: 32)
-                .background(Color.primary.opacity(hovering ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 8))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(label)
-        .accessibilityLabel(label)
-    }
 }
 
 /// CPU, GPU, Memory or Disk: a ring with the reading, the name, and one line of context.

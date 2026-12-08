@@ -5,6 +5,7 @@ import Combine
 import MacPeekCore
 import PortPeekKit
 import VitalsKit
+import LookKit
 
 @MainActor
 final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
@@ -22,7 +23,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private let makeContent: () -> AnyView
 
     init(router: UtilityRouter, registry: UtilityRegistry, settings: AppSettings, updater: UpdaterService,
-         remote: RemoteManagementController, remoteIntro: RemoteIntroController, monitor: VitalsMonitor) {
+         remote: RemoteManagementController, remoteIntro: RemoteIntroController, monitor: VitalsMonitor,
+         peeks: PeekController, home: HomeModel) {
         self.router = router
         self.registry = registry
         self.settings = settings
@@ -36,7 +38,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
                 .environmentObject(updater)
                 .environmentObject(remote)
                 .environmentObject(remoteIntro)
-                .environmentObject(monitor))
+                .environmentObject(monitor)
+                .environmentObject(peeks)
+                .environmentObject(home))
         }
         super.init()
 
@@ -48,7 +52,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
 
         // The popover window does not reliably follow NSApp.appearance, so apply the chosen theme to it directly.
         popover.appearance = settings.appearance.nsAppearance
-        settings.$appearance.sink { [weak self] mode in
+        settings.$look.sink { [weak self] look in
+            let mode = AppearanceResolution(look: look)
             self?.popover.appearance = mode.nsAppearance
             self?.window?.appearance = mode.nsAppearance
         }
@@ -89,15 +94,25 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             // Fixed width, sized for the widest possible readout, so the item (and the popover under it) never moves.
             let showsIcon = settings.menuBarShowsIcon
             let remoteDot = enabled && !showsIcon
-            let widest = Self.readoutTitle(MenuBarReadout.widestItems(for: metrics), remoteDot: remoteDot).size().width
+            let widest = Self.readoutTitle(MenuBarReadout.widestItems(for: metrics), remoteDot: remoteDot, look: settings.look).size().width
             statusItem.length = ceil(widest) + (showsIcon ? icon.size.width + 6 : 0) + 14
-            button.attributedTitle = Self.readoutTitle(items, remoteDot: remoteDot)
-            if showsIcon {
-                button.image = icon
-                button.imagePosition = .imageLeading
+            let look = settings.look
+            if look.menuBarLook == .capsule {
+                // One image: the icon (when shown) then the capsule, so the item keeps its fixed width.
+                let capsule = Self.capsuleImage(Self.readoutTitle(items, remoteDot: remoteDot, look: look), look: look)
+                button.attributedTitle = NSAttributedString(string: "")
+                button.image = showsIcon ? Self.combine(icon, capsule) : capsule
+                button.imagePosition = .imageOnly
+                statusItem.length = (button.image?.size.width ?? 40) + 8
             } else {
-                button.image = nil
-                button.imagePosition = .noImage
+                button.attributedTitle = Self.readoutTitle(items, remoteDot: remoteDot, look: look)
+                if showsIcon {
+                    button.image = icon
+                    button.imagePosition = .imageLeading
+                } else {
+                    button.image = nil
+                    button.imagePosition = .noImage
+                }
             }
             description += ". " + MenuBarReadout.spokenText(items)
         }
@@ -105,29 +120,102 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         button.toolTip = enabled ? "MacPeek — Remote management is on\(tunnelText)" : "MacPeek"
     }
 
-    /// "CPU 42%  MEM 61%  ↓1.2M ↑30K  58°": labels small, values in a readable monospaced-digit font, warning and
-    /// critical values in orange and red.
-    static func readoutTitle(_ items: [ReadoutItem], remoteDot: Bool = false) -> NSAttributedString {
+    /// "CPU 42%  MEM 61%  ↓1.2M ↑30K  58°" in the chosen menu-bar look: labels small, values in a monospaced-digit font,
+    /// warning and critical values in the status colours.
+    static func readoutTitle(_ items: [ReadoutItem], remoteDot: Bool = false,
+                             look: LookSettings = ThemeRuntime.shared.look) -> NSAttributedString {
+        let style = look.menuBarLook
         let title = NSMutableAttributedString()
-        let valueFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        let labelFont = NSFont.systemFont(ofSize: 9, weight: .semibold)
+        let accent = menuBarAccent(look)
+        let mono = style == .terminal
+        let valueFont = mono ? NSFont.monospacedSystemFont(ofSize: 11.5, weight: .medium)
+                             : NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        let labelFont = mono ? NSFont.monospacedSystemFont(ofSize: 10, weight: .regular)
+                             : NSFont.systemFont(ofSize: 9, weight: .semibold)
+        let status = look.statusPalette
+        func levelColor(_ level: ReadoutLevel) -> NSColor? {
+            switch level {
+            case .warning: return status.warn.nsColor
+            case .critical: return status.bad.nsColor
+            case .normal: return nil
+            }
+        }
         if remoteDot { title.append(NSAttributedString(string: "● ", attributes: [.font: labelFont])) }
         for (index, item) in items.enumerated() {
             if index > 0 {
-                title.append(NSAttributedString(string: " │ ", attributes: [.font: valueFont, .foregroundColor: NSColor.tertiaryLabelColor]))
+                let separator: String
+                switch style {
+                case .quiet, .traffic, .capsule: separator = "  "
+                case .terminal: separator = " "
+                default: separator = " │ "
+                }
+                title.append(NSAttributedString(string: separator, attributes: [.font: valueFont, .foregroundColor: NSColor.tertiaryLabelColor]))
             }
-            if let label = item.label {
-                title.append(NSAttributedString(string: label + " ", attributes: [.font: labelFont, .baselineOffset: 1]))
+            if style == .traffic {
+                title.append(NSAttributedString(string: "● ", attributes: [
+                    .font: NSFont.systemFont(ofSize: 8), .baselineOffset: 1.5,
+                    .foregroundColor: levelColor(item.level) ?? status.good.nsColor]))
+            }
+            if let label = item.label, style != .quiet {
+                let text = mono ? label.lowercased() + ":" : label + " "
+                var attributes: [NSAttributedString.Key: Any] = [.font: labelFont, .baselineOffset: mono ? 0 : 1]
+                if mono || style == .accent { attributes[.foregroundColor] = accent }
+                if style == .capsule { attributes[.foregroundColor] = NSColor.white.withAlphaComponent(0.8) }
+                title.append(NSAttributedString(string: text, attributes: attributes))
             }
             var attributes: [NSAttributedString.Key: Any] = [.font: valueFont]
-            switch item.level {
-            case .warning: attributes[.foregroundColor] = NSColor.systemOrange
-            case .critical: attributes[.foregroundColor] = NSColor.systemRed
-            case .normal: break
+            switch style {
+            case .accent: attributes[.foregroundColor] = levelColor(item.level) ?? accent
+            case .quiet: attributes[.foregroundColor] = levelColor(item.level) ?? NSColor.secondaryLabelColor
+            case .capsule: attributes[.foregroundColor] = NSColor.white
+            case .glow:
+                let shadow = NSShadow()
+                shadow.shadowColor = (levelColor(item.level) ?? accent).withAlphaComponent(0.9)
+                shadow.shadowBlurRadius = 4
+                shadow.shadowOffset = .zero
+                attributes[.shadow] = shadow
+                attributes[.foregroundColor] = levelColor(item.level) ?? accent
+            default:
+                if let color = levelColor(item.level) { attributes[.foregroundColor] = color }
             }
             title.append(NSAttributedString(string: item.value, attributes: attributes))
         }
         return title
+    }
+
+    /// The accent the menu bar uses: the theme's when the look follows it, macOS's otherwise.
+    static func menuBarAccent(_ look: LookSettings) -> NSColor {
+        look.menuBarFollowsAccent ? look.accent.color.nsColor : NSColor.controlAccentColor
+    }
+
+    /// The Capsule look: the readout on an accent capsule, drawn as an image (a title can't have a background).
+    static func capsuleImage(_ title: NSAttributedString, look: LookSettings) -> NSImage {
+        let size = title.size()
+        let imageSize = NSSize(width: ceil(size.width) + 14, height: 18)
+        let image = NSImage(size: imageSize, flipped: false) { rect in
+            menuBarAccent(look).setFill()
+            NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 8.5, yRadius: 8.5).fill()
+            title.draw(at: NSPoint(x: 7, y: (rect.height - size.height) / 2))
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+
+    /// A sample readout in a look, for Settings → Menu bar.
+    static func preview(look style: MenuBarLook, settings look: LookSettings) -> NSImage {
+        var look = look
+        look.menuBarLook = style
+        let items = [ReadoutItem(metric: .cpu, label: "CPU", value: "42%"),
+                     ReadoutItem(metric: .memory, label: "MEM", value: "78%", level: .warning),
+                     ReadoutItem(metric: .gpu, label: "GPU", value: "96%", level: .critical)]
+        let title = readoutTitle(items, look: look)
+        if style == .capsule { return capsuleImage(title, look: look) }
+        let size = title.size()
+        return NSImage(size: NSSize(width: ceil(size.width) + 4, height: 18), flipped: false) { rect in
+            title.draw(at: NSPoint(x: 2, y: (rect.height - size.height) / 2))
+            return true
+        }
     }
 
     /// False when macOS hides the menu-bar item: the menu bar is full, or the item would sit under the notch.
@@ -168,6 +256,20 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
             showWindow()
         }
         router.go(route)
+    }
+
+    func closePopover() {
+        if popover.isShown { popover.performClose(nil) }
+    }
+
+    /// Opens or closes MacPeek (the global shortcut).
+    func toggle() {
+        if popover.isShown || window?.isVisible == true {
+            closePopover()
+            window?.close()
+        } else {
+            show(.launcher)
+        }
     }
 
     /// MacPeek was launched again while running (from Finder, Spotlight or the Dock).
@@ -240,6 +342,23 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
 
     func popoverWillShow(_ notification: Notification) { router.popoverWillShow() }
     func popoverDidClose(_ notification: Notification) { router.popoverDidClose() }
+
+    /// The icon beside a capsule, in the menu bar's text colour (a combined image can't be a template).
+    static func combine(_ icon: NSImage, _ capsule: NSImage) -> NSImage {
+        let size = NSSize(width: icon.size.width + 4 + capsule.size.width, height: max(icon.size.height, capsule.size.height))
+        return NSImage(size: size, flipped: false) { rect in
+            let tinted = NSImage(size: icon.size, flipped: false) { iconRect in
+                icon.draw(in: iconRect)
+                NSColor.labelColor.set()
+                iconRect.fill(using: .sourceAtop)
+                return true
+            }
+            tinted.draw(in: NSRect(x: 0, y: (rect.height - icon.size.height) / 2, width: icon.size.width, height: icon.size.height))
+            capsule.draw(in: NSRect(x: icon.size.width + 4, y: (rect.height - capsule.size.height) / 2,
+                                    width: capsule.size.width, height: capsule.size.height))
+            return true
+        }
+    }
 
     /// Monochrome template icon: a magnifier ("peek") whose lens holds a dot.
     /// Template images adapt automatically to light/dark menu bars and Retina. With `remote`, a dot at the top right

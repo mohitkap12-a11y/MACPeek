@@ -2,8 +2,13 @@
 import Foundation
 
 enum Route: Equatable {
+    /// Home.
     case launcher
+    /// Every built-in utility as rings and rows (the 0.x launcher).
+    case allPeeks
     case utility(String)
+    /// An installed third-party peek, full size.
+    case peek(String)
     case manage
     case settings
     case remote
@@ -26,7 +31,14 @@ final class UtilityRouter: ObservableObject {
         self.registry = registry
     }
 
+    /// Settings live in their own window; the popover closes when it opens.
+    var openSettings: (@MainActor (SettingsPane?) -> Void)?
+
     func go(_ new: Route) {
+        if new == .settings, let openSettings {
+            openSettings(nil)
+            return
+        }
         guard new != route else { return }
         if new == .support { supportOrigin = route }
         leave(route)

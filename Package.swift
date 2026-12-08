@@ -142,7 +142,7 @@ let package = Package(
             dependencies: ["MacPeekCore", "PortPeekKit", "FileLockPeekKit", "DisplayPeekKit", "USBPeekKit", "SleepPeekKit",
                            "ProcessPeekKit", "DiskPeekKit", "EnvPeekKit", "DNSPeekKit", "NetPeekKit",
                            "SoundPeekKit", "UpdatePeekKit", "MemoryPeekKit", "CPUPeekKit", "ContainerPeekKit", "GPUPeekKit",
-                           "ModelPeekKit", "VitalsKit", "SensorsKit", "RemoteAgent", "RemoteCrypto",
+                           "ModelPeekKit", "VitalsKit", "SensorsKit", "RemoteAgent", "RemoteCrypto", "PeekKit", "HomeKit", "ControlKit", "ControlTools", "LookKit", "HomeWidgets",
                            "RemoteProtocol"] + sparkleTargetDependencies,
             path: "Sources/MacPeek"
         ),
