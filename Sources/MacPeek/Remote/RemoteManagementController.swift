@@ -184,7 +184,7 @@ final class RemoteManagementController: ObservableObject {
 
     /// The Kits' readers, plus what only the app knows: its history and alerts (while the person has them on) and the
     /// sensor reader it already holds.
-    private func makeReaders() -> AgentReaders {
+    func makeReaders() -> AgentReaders {
         var readers = AgentReaders.system()
         guard let vitals else { return readers }
         let sensors = vitals.sensorReader

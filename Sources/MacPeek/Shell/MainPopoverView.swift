@@ -9,10 +9,12 @@ struct MainPopoverView: View {
     var body: some View {
         Group {
             switch router.route {
-            case .launcher: LauncherView()
+            case .launcher: HomeView()
+            case .allPeeks: LauncherView()
             case .utility(let id): UtilityContainerView(id: id)
+            case .peek(let id): PeekDetailView(id: id)
             case .manage: UtilityManagerView()
-            case .settings: SettingsView()
+            case .settings: HomeView() // Settings open in their own window.
             case .remote: RemoteManagementView()
             case .about: AboutView()
             case .support: SupportView()
@@ -21,10 +23,15 @@ struct MainPopoverView: View {
             }
         }
         .frame(width: 380, height: 640)
-        .background(Color.peekBackground)
+        .themedGround()
         .preferredColorScheme(settings.appearance.colorScheme)
+        // A look change redraws everything, so every screen picks up the new colours at once.
+        .id(settings.lookVersion)
         .tint(PeekTheme.accent)
         .animation(.easeOut(duration: 0.12), value: router.route)
+        .background(
+            Button("") { router.go(.settings) }.keyboardShortcut(",", modifiers: .command).opacity(0).accessibilityHidden(true)
+        )
     }
 }
 #endif

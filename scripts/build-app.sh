@@ -36,8 +36,10 @@ BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
 BIN="$BIN_DIR/MacPeek"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks" "$APP/Contents/Helpers"
 cp "$BIN" "$APP/Contents/MacOS/MacPeek"
+# The `macpeek` command (CLI and `macpeek mcp` for coding agents). Settings → AI & MCP links it into ~/.local/bin.
+cp "$BIN_DIR/macpeek-cli" "$APP/Contents/Helpers/macpeek"
 
 # Sparkle (in-app updates) is a dynamic framework: bundle it and let the executable find it in Contents/Frameworks.
 SPARKLE_FW="$(find "$BIN_DIR" .build/artifacts -type d -name Sparkle.framework -not -path '*ios*' -not -path '*maccatalyst*' 2>/dev/null | head -1 || true)"
@@ -90,6 +92,7 @@ if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   codesign --force --timestamp --options runtime --sign "$SIGN_IDENTITY" "$AUTOUPDATE"
   codesign --force --timestamp --options runtime --sign "$SIGN_IDENTITY" "$UPDATER_APP"
   codesign --force --timestamp --options runtime --sign "$SIGN_IDENTITY" "$FW"
+  codesign --force --timestamp --options runtime --sign "$SIGN_IDENTITY" "$APP/Contents/Helpers/macpeek"
   codesign --force --timestamp --options runtime \
     --entitlements Resources/MacPeek.entitlements \
     --sign "$SIGN_IDENTITY" "$APP"

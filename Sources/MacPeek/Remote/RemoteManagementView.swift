@@ -14,7 +14,7 @@ struct RemoteManagementView: View {
     var body: some View {
         VStack(spacing: 0) {
             PeekHeader(title: "Remote management", subtitle: remote.isEnabled ? statusText : "Off",
-                       onBack: { router.go(.settings) })
+                       onBack: { router.back() })
             Divider()
             Form {
                 MacPeekRemoteSection(open: intro.show)

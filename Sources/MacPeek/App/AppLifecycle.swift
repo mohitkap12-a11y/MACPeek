@@ -21,6 +21,8 @@ import GPUPeekKit
 import ModelPeekKit
 import SensorsKit
 import VitalsKit
+import SwiftUI
+import PeekKit
 
 @MainActor
 final class AppLifecycle: NSObject, NSApplicationDelegate {
@@ -29,6 +31,10 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     private var remoteIntro: RemoteIntroController?
     private var monitor: VitalsMonitor?
     private var welcome: WelcomeController?
+    private var peeks: PeekController?
+    private var home: HomeModel?
+    private var settingsWindow: SettingsWindowController?
+    private var hotKey: GlobalHotKey?
     private var observers: Set<AnyCancellable> = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -147,12 +153,47 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             }
             .store(in: &observers)
         let router = UtilityRouter(registry: registry)
+
+        // The plugin platform: peeks, Home and the MCP server share MacPeek's readers (with its history and alerts).
+        let readers = remote.makeReaders()
+        let peeks = PeekController(settings: settings, readers: readers)
+        self.peeks = peeks
+        for manifest in BuiltinPeeks.all where registry.anyModule(for: manifest.id) != nil {
+            peeks.setBuiltin(manifest.id, enabled: registry.isEnabled(manifest.id))
+        }
+        peeks.onBuiltinChanged = { [weak registry] id, enabled in registry?.setEnabled(id, enabled) }
+        let home = HomeModel(peeks: peeks, settings: settings, readers: readers)
+        self.home = home
         // The introduction to MacPeek Remote: the launcher's row opens it, and it opens by itself when due.
         let remoteIntro = RemoteIntroController(settings: settings)
         self.remoteIntro = remoteIntro
         let menuBar = MenuBarController(router: router, registry: registry, settings: settings, updater: updater,
-                                        remote: remote, remoteIntro: remoteIntro, monitor: monitor)
+                                        remote: remote, remoteIntro: remoteIntro, monitor: monitor,
+                                        peeks: peeks, home: home)
         self.menuBar = menuBar
+
+        let settingsWindow = SettingsWindowController(settings: settings) { controller in
+            AnyView(SettingsWindowView(controller: controller)
+                .environmentObject(settings)
+                .environmentObject(updater)
+                .environmentObject(remote)
+                .environmentObject(monitor)
+                .environmentObject(registry)
+                .environmentObject(router)
+                .environmentObject(peeks)
+                .environmentObject(home))
+        }
+        self.settingsWindow = settingsWindow
+        settingsWindow.showInPopover = { [weak menuBar] route in menuBar?.show(route) }
+        router.openSettings = { [weak menuBar, weak settingsWindow] pane in
+            menuBar?.closePopover()
+            settingsWindow?.show(pane)
+        }
+        if peeks.policy.enabled { peeks.startServer() }
+
+        let hotKey = GlobalHotKey { [weak menuBar] in menuBar?.toggle() }
+        self.hotKey = hotKey
+        settings.$openShortcut.removeDuplicates().sink { [weak hotKey] shortcut in hotKey?.register(shortcut) }.store(in: &observers)
         monitor.notifier.onShow = { [weak menuBar] in menuBar?.show(.alerts) }
         monitor.start()
         remoteIntro.start()
@@ -193,6 +234,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         monitor?.save()
+        peeks?.shutdown()
     }
 }
 #endif

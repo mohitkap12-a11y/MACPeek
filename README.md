@@ -89,11 +89,22 @@ SwiftUI's `@State` macro needs the `SwiftUIMacros` plugin that only Xcode ships.
 swift build
 swift test
 swift run MacPeek            # runs the menu-bar app
+swift run macpeek-cli peek new my-peek   # the `macpeek` CLI (bundled as Contents/Helpers/macpeek)
 open Package.swift           # or open it in Xcode
 scripts/build-app.sh 0.1.0   # build/MacPeek.app (ad-hoc signed unless SIGN_IDENTITY is set)
 MACPEEK_ENV=staging scripts/build-app.sh 0.1.0   # the same, with Add to my account and the relay on the staging service
 scripts/make-dmg.sh 0.1.0    # dist/MacPeek-0.1.0.dmg + SHA256SUMS
 ```
+
+## Peeks, Home and MCP
+- **Home**: a 4-column grid of widgets (S/M/L/W/XL), edited in the popover or Settings → Home. Four themes (Liquid Glass,
+  Bento, Aurora, Graphite), accents and seven menu-bar looks.
+- **Peeks are plugins**: a peek is a folder with `peek.json` and an executable that speaks JSON-RPC over stdio and returns
+  declarative cards. Permissions (commands, hosts, files, actions) are approved on install and sandboxed at run time.
+  Build one with your coding agent: Settings → Peeks → Build with AI. Gallery peeks are SHA-256 pinned.
+- **MCP**: `macpeek mcp` exposes every peek's reads and actions, settings and Home layout to Claude Code, Codex, Cursor or
+  any MCP client, over a local unix socket. Policies per group in Settings → AI & MCP. Docs: `/docs/plugins`, `/docs/mcp`
+  on the website.
 
 ## Architecture
 ```text

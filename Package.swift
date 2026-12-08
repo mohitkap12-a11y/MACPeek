@@ -43,6 +43,9 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: [
         .executable(name: "MacPeek", targets: ["MacPeek"]),
+        // The `macpeek` command. Its binary is macpeek-cli: a target or binary named `macpeek` collides with `MacPeek` on
+        // case-insensitive disks. build-app.sh installs it as Contents/Helpers/macpeek.
+        .executable(name: "macpeek-cli", targets: ["MacPeekCLI"]),
         .library(name: "MacPeekCore", targets: ["MacPeekCore"]),
         .library(name: "PortPeekKit", targets: ["PortPeekKit"]),
         .library(name: "FileLockPeekKit", targets: ["FileLockPeekKit"]),
@@ -67,6 +70,12 @@ let package = Package(
         .library(name: "BatchKit", targets: ["BatchKit"]),
         .library(name: "RemoteProtocol", targets: ["RemoteProtocol"]),
         .library(name: "RemoteAgent", targets: ["RemoteAgent"]),
+        .library(name: "PeekKit", targets: ["PeekKit"]),
+        .library(name: "MacPeekPluginKit", targets: ["MacPeekPluginKit"]),
+        .library(name: "HomeKit", targets: ["HomeKit"]),
+        .library(name: "LookKit", targets: ["LookKit"]),
+        .library(name: "ControlTools", targets: ["ControlTools"]),
+        .library(name: "ControlKit", targets: ["ControlKit"]),
     ],
     dependencies: sparkleDependencies + cryptoDependencies,
     targets: [
@@ -105,13 +114,38 @@ let package = Package(
                            "ContainerPeekKit", "GPUPeekKit", "ModelPeekKit", "VitalsKit", "SensorsKit", "BatchKit"],
             path: "Sources/RemoteAgent"
         ),
+        // Peeks (plugins): manifest, declarative cards, the stdio protocol, permissions, the store and the process runner.
+        .target(name: "PeekKit", dependencies: ["MacPeekCore"] + cryptoTargetDependencies, path: "Sources/PeekKit"),
+        // The Home screen: the 4-column widget grid, its layout engine and storage.
+        .target(name: "HomeKit", dependencies: ["PeekKit"], path: "Sources/HomeKit"),
+        // MacPeek's MCP server: tools, the per-group policy, approvals, the activity log and the local control socket.
+        .target(name: "ControlKit", dependencies: ["PeekKit"], path: "Sources/ControlKit"),
+        // Themes, accents, menu-bar looks and status colours as data (the app turns them into SwiftUI colours).
+        .target(name: "LookKit", path: "Sources/LookKit"),
+        // The MCP tools themselves: built-in peeks (via RemoteAgent's readers and safe actions), settings, Home and peeks.
+        .target(name: "ControlTools",
+                dependencies: ["ControlKit", "PeekKit", "HomeKit", "LookKit", "RemoteAgent", "MacPeekCore", "PortPeekKit", "ProcessPeekKit",
+                               "ContainerPeekKit", "VitalsKit"],
+                path: "Sources/ControlTools"),
+        // The `macpeek` command: `macpeek mcp` for agents, plus status, ports, kill and peek new|validate|preview|install.
+        .executableTarget(name: "MacPeekCLI", dependencies: ["ControlKit", "PeekKit"], path: "Sources/MacPeekCLI"),
+        // The built-in peeks' Home widgets, drawn as cards from the same readers as MacPeek Remote and MCP.
+        .target(name: "HomeWidgets",
+                dependencies: ["PeekKit", "RemoteAgent", "MacPeekCore", "CPUPeekKit", "MemoryPeekKit", "DiskPeekKit", "NetPeekKit",
+                               "GPUPeekKit", "ContainerPeekKit", "ModelPeekKit", "SensorsKit", "VitalsKit", "USBPeekKit", "DNSPeekKit",
+                               "ProcessPeekKit", "PortPeekKit", "SleepPeekKit"],
+                path: "Sources/HomeWidgets"),
+        // The one-file kit a peek is written with (copied into each new peek by `macpeek peek new`).
+        .target(name: "MacPeekPluginKit", path: "Sources/MacPeekPluginKit"),
+        // A tiny peek built with the kit; PeekKitTests runs it to check both ends of the protocol.
+        .executableTarget(name: "macpeek-example-peek", dependencies: ["MacPeekPluginKit"], path: "Sources/ExamplePeek"),
         // SwiftUI/AppKit app. macOS only (files are guarded with #if os(macOS)).
         .executableTarget(
             name: "MacPeek",
             dependencies: ["MacPeekCore", "PortPeekKit", "FileLockPeekKit", "DisplayPeekKit", "USBPeekKit", "SleepPeekKit",
                            "ProcessPeekKit", "DiskPeekKit", "EnvPeekKit", "DNSPeekKit", "NetPeekKit",
                            "SoundPeekKit", "UpdatePeekKit", "MemoryPeekKit", "CPUPeekKit", "ContainerPeekKit", "GPUPeekKit",
-                           "ModelPeekKit", "VitalsKit", "SensorsKit", "RemoteAgent", "RemoteCrypto",
+                           "ModelPeekKit", "VitalsKit", "SensorsKit", "RemoteAgent", "RemoteCrypto", "PeekKit", "HomeKit", "ControlKit", "ControlTools", "LookKit", "HomeWidgets",
                            "RemoteProtocol"] + sparkleTargetDependencies,
             path: "Sources/MacPeek"
         ),
@@ -192,6 +226,18 @@ let package = Package(
                     path: "Tests/VitalsKitTests"),
         .testTarget(name: "SensorsKitTests", dependencies: ["SensorsKit"], path: "Tests/SensorsKitTests"),
         .testTarget(name: "BatchKitTests", dependencies: ["BatchKit", "MacPeekCore"], path: "Tests/BatchKitTests"),
+        .testTarget(name: "PeekKitTests", dependencies: ["PeekKit", "MacPeekCore", "macpeek-example-peek"], path: "Tests/PeekKitTests"),
+        .testTarget(name: "HomeKitTests", dependencies: ["HomeKit", "PeekKit"], path: "Tests/HomeKitTests"),
+        .testTarget(name: "ControlKitTests", dependencies: ["ControlKit", "PeekKit"], path: "Tests/ControlKitTests"),
+        .testTarget(name: "ControlToolsTests",
+                    dependencies: ["ControlTools", "ControlKit", "PeekKit", "HomeKit", "LookKit", "RemoteAgent", "MacPeekCore", "PortPeekKit",
+                                   "ProcessPeekKit", "ContainerPeekKit", "CPUPeekKit", "MemoryPeekKit", "DiskPeekKit", "NetPeekKit", "SleepPeekKit",
+                                   "macpeek-example-peek", "MacPeekCLI"],
+                    path: "Tests/ControlToolsTests"),
+        .testTarget(name: "HomeWidgetsTests",
+                    dependencies: ["HomeWidgets", "PeekKit", "RemoteAgent", "MacPeekCore", "CPUPeekKit", "PortPeekKit", "ProcessPeekKit"],
+                    path: "Tests/HomeWidgetsTests"),
+        .testTarget(name: "LookKitTests", dependencies: ["LookKit"], path: "Tests/LookKitTests"),
         .testTarget(name: "RemoteCryptoTests", dependencies: ["RemoteCrypto"], path: "Tests/RemoteCryptoTests"),
         .testTarget(name: "RemoteProtocolTests", dependencies: ["RemoteProtocol", "RemoteCrypto", "MacPeekCore", "PortPeekKit",
                                                        "ProcessPeekKit"], path: "Tests/RemoteProtocolTests"),
