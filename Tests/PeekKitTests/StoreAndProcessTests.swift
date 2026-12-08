@@ -212,3 +212,37 @@ final class ScaffoldTests: XCTestCase {
                        "Run scripts/embed-pluginkit.sh")
     }
 }
+
+final class HostTests: XCTestCase {
+    func testRendersOnlyApprovedPeeksAndRunsTools() async throws {
+        let source = try temporaryFolder(), root = try temporaryFolder()
+        _ = try makeExamplePeek(in: source)
+        let store = PeekStore(root: root)
+        try store.install(from: source, source: .local)
+        let host = PeekHost(store: store, dataRoot: try temporaryFolder(), hostVersion: "1.0.0", sandbox: false)
+
+        var rendered = await host.render(peek: "com.example.counter", widget: "counter", size: .s)
+        XCTAssertNotNil(rendered.error)
+        XCTAssertTrue(rendered.cards.isEmpty)
+
+        try store.approve("com.example.counter")
+        rendered = await host.render(peek: "com.example.counter", widget: "counter", size: .s)
+        XCTAssertNil(rendered.error)
+        XCTAssertEqual(rendered.cards.first?.plainText, "Renders: 1")
+        let result = try await host.tool(peek: "com.example.counter", name: "echo", arguments: ["message": "hi"])
+        XCTAssertEqual(result.text, "Echo: hi")
+        let running = await host.runningPeeks
+        XCTAssertEqual(running, ["com.example.counter"])
+        await host.reap(idle: -1)
+        let afterReap = await host.runningPeeks
+        XCTAssertEqual(afterReap, [])
+    }
+
+    func testPreviewRendersEveryWidgetSize() async throws {
+        let source = try temporaryFolder()
+        _ = try makeExamplePeek(in: source)
+        let results = try await PeekHost.preview(folder: source, hostVersion: "1")
+        XCTAssertEqual(results.map(\.size), [.s, .m])
+        XCTAssertTrue(results.allSatisfy { $0.error == nil }, "\(results)")
+    }
+}

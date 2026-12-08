@@ -70,6 +70,9 @@ let package = Package(
         .library(name: "PeekKit", targets: ["PeekKit"]),
         .library(name: "MacPeekPluginKit", targets: ["MacPeekPluginKit"]),
         .library(name: "HomeKit", targets: ["HomeKit"]),
+        .library(name: "LookKit", targets: ["LookKit"]),
+        .library(name: "ControlTools", targets: ["ControlTools"]),
+        .library(name: "ControlKit", targets: ["ControlKit"]),
     ],
     dependencies: sparkleDependencies + cryptoDependencies,
     targets: [
@@ -112,6 +115,17 @@ let package = Package(
         .target(name: "PeekKit", dependencies: ["MacPeekCore"] + cryptoTargetDependencies, path: "Sources/PeekKit"),
         // The Home screen: the 4-column widget grid, its layout engine and storage.
         .target(name: "HomeKit", dependencies: ["PeekKit"], path: "Sources/HomeKit"),
+        // MacPeek's MCP server: tools, the per-group policy, approvals, the activity log and the local control socket.
+        .target(name: "ControlKit", dependencies: ["PeekKit"], path: "Sources/ControlKit"),
+        // Themes, accents, menu-bar looks and status colours as data (the app turns them into SwiftUI colours).
+        .target(name: "LookKit", path: "Sources/LookKit"),
+        // The MCP tools themselves: built-in peeks (via RemoteAgent's readers and safe actions), settings, Home and peeks.
+        .target(name: "ControlTools",
+                dependencies: ["ControlKit", "PeekKit", "HomeKit", "LookKit", "RemoteAgent", "MacPeekCore", "PortPeekKit", "ProcessPeekKit",
+                               "ContainerPeekKit", "VitalsKit"],
+                path: "Sources/ControlTools"),
+        // The `macpeek` command: `macpeek mcp` for agents, plus status, ports, kill and peek new|validate|preview|install.
+        .executableTarget(name: "macpeek", dependencies: ["ControlKit", "PeekKit"], path: "Sources/MacPeekCLI"),
         // The one-file kit a peek is written with (copied into each new peek by `macpeek peek new`).
         .target(name: "MacPeekPluginKit", path: "Sources/MacPeekPluginKit"),
         // A tiny peek built with the kit; PeekKitTests runs it to check both ends of the protocol.
@@ -205,6 +219,13 @@ let package = Package(
         .testTarget(name: "BatchKitTests", dependencies: ["BatchKit", "MacPeekCore"], path: "Tests/BatchKitTests"),
         .testTarget(name: "PeekKitTests", dependencies: ["PeekKit", "MacPeekCore", "macpeek-example-peek"], path: "Tests/PeekKitTests"),
         .testTarget(name: "HomeKitTests", dependencies: ["HomeKit", "PeekKit"], path: "Tests/HomeKitTests"),
+        .testTarget(name: "ControlKitTests", dependencies: ["ControlKit", "PeekKit"], path: "Tests/ControlKitTests"),
+        .testTarget(name: "ControlToolsTests",
+                    dependencies: ["ControlTools", "ControlKit", "PeekKit", "HomeKit", "LookKit", "RemoteAgent", "MacPeekCore", "PortPeekKit",
+                                   "ProcessPeekKit", "ContainerPeekKit", "CPUPeekKit", "MemoryPeekKit", "DiskPeekKit", "NetPeekKit", "SleepPeekKit",
+                                   "macpeek-example-peek", "macpeek"],
+                    path: "Tests/ControlToolsTests"),
+        .testTarget(name: "LookKitTests", dependencies: ["LookKit"], path: "Tests/LookKitTests"),
         .testTarget(name: "RemoteCryptoTests", dependencies: ["RemoteCrypto"], path: "Tests/RemoteCryptoTests"),
         .testTarget(name: "RemoteProtocolTests", dependencies: ["RemoteProtocol", "RemoteCrypto", "MacPeekCore", "PortPeekKit",
                                                        "ProcessPeekKit"], path: "Tests/RemoteProtocolTests"),
