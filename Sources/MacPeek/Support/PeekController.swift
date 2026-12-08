@@ -137,6 +137,34 @@ final class PeekController: ObservableObject {
 
     func log(for id: String) async -> [String] { await host.log(peek: id) }
 
+    // MARK: - Gallery
+
+    @Published private(set) var gallery: [GalleryCatalog.Entry] = []
+    @Published private(set) var galleryError: String?
+    @Published private(set) var galleryInstalling: String?
+    private let galleryClient = GalleryClient()
+
+    func loadGallery() async {
+        do {
+            gallery = try await galleryClient.catalog().search(nil, hostVersion: Self.appVersion)
+            galleryError = nil
+        } catch {
+            galleryError = (error as? LocalizedError)?.errorDescription ?? "The gallery could not be reached."
+        }
+    }
+
+    /// Downloads, checks the pinned SHA-256, installs as Verified, then asks for review.
+    func installFromGallery(_ entry: GalleryCatalog.Entry) async {
+        galleryInstalling = entry.id
+        defer { galleryInstalling = nil }
+        do {
+            let peek = try await galleryClient.install(entry, into: peekStore)
+            await host.stop(peek.id)
+            reload()
+            pendingReview = peek
+        } catch { present(error) }
+    }
+
     // MARK: - Tools (the same ones agents use)
 
     /// The tools of MacPeek itself, for its own UI: a card's button runs these without an MCP approval (the person

@@ -43,6 +43,9 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: [
         .executable(name: "MacPeek", targets: ["MacPeek"]),
+        // The `macpeek` command. Its binary is macpeek-cli: a target or binary named `macpeek` collides with `MacPeek` on
+        // case-insensitive disks. build-app.sh installs it as Contents/Helpers/macpeek.
+        .executable(name: "macpeek-cli", targets: ["MacPeekCLI"]),
         .library(name: "MacPeekCore", targets: ["MacPeekCore"]),
         .library(name: "PortPeekKit", targets: ["PortPeekKit"]),
         .library(name: "FileLockPeekKit", targets: ["FileLockPeekKit"]),
@@ -125,7 +128,7 @@ let package = Package(
                                "ContainerPeekKit", "VitalsKit"],
                 path: "Sources/ControlTools"),
         // The `macpeek` command: `macpeek mcp` for agents, plus status, ports, kill and peek new|validate|preview|install.
-        .executableTarget(name: "macpeek", dependencies: ["ControlKit", "PeekKit"], path: "Sources/MacPeekCLI"),
+        .executableTarget(name: "MacPeekCLI", dependencies: ["ControlKit", "PeekKit"], path: "Sources/MacPeekCLI"),
         // The built-in peeks' Home widgets, drawn as cards from the same readers as MacPeek Remote and MCP.
         .target(name: "HomeWidgets",
                 dependencies: ["PeekKit", "RemoteAgent", "MacPeekCore", "CPUPeekKit", "MemoryPeekKit", "DiskPeekKit", "NetPeekKit",
@@ -229,7 +232,7 @@ let package = Package(
         .testTarget(name: "ControlToolsTests",
                     dependencies: ["ControlTools", "ControlKit", "PeekKit", "HomeKit", "LookKit", "RemoteAgent", "MacPeekCore", "PortPeekKit",
                                    "ProcessPeekKit", "ContainerPeekKit", "CPUPeekKit", "MemoryPeekKit", "DiskPeekKit", "NetPeekKit", "SleepPeekKit",
-                                   "macpeek-example-peek", "macpeek"],
+                                   "macpeek-example-peek", "MacPeekCLI"],
                     path: "Tests/ControlToolsTests"),
         .testTarget(name: "HomeWidgetsTests",
                     dependencies: ["HomeWidgets", "PeekKit", "RemoteAgent", "MacPeekCore", "CPUPeekKit", "PortPeekKit", "ProcessPeekKit"],

@@ -218,7 +218,7 @@ final class PeekToolTests: XCTestCase {
 final class CLITests: XCTestCase {
     private func run(_ arguments: [String], socket: String) throws -> (Int32, String) {
         let process = Process()
-        process.executableURL = builtProduct("macpeek")
+        process.executableURL = builtProduct("macpeek-cli")
         process.arguments = arguments + ["--socket", socket]
         let output = Pipe()
         process.standardOutput = output
@@ -252,7 +252,7 @@ final class CLITests: XCTestCase {
 
         // `macpeek mcp` relays an MCP session over stdio.
         let process = Process()
-        process.executableURL = builtProduct("macpeek")
+        process.executableURL = builtProduct("macpeek-cli")
         process.arguments = ["mcp", "--socket", path]
         let input = Pipe(), result = Pipe()
         process.standardInput = input

@@ -39,7 +39,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks" "$APP/Contents/Helpers"
 cp "$BIN" "$APP/Contents/MacOS/MacPeek"
 # The `macpeek` command (CLI and `macpeek mcp` for coding agents). Settings → AI & MCP links it into ~/.local/bin.
-cp "$BIN_DIR/macpeek" "$APP/Contents/Helpers/macpeek"
+cp "$BIN_DIR/macpeek-cli" "$APP/Contents/Helpers/macpeek"
 
 # Sparkle (in-app updates) is a dynamic framework: bundle it and let the executable find it in Contents/Frameworks.
 SPARKLE_FW="$(find "$BIN_DIR" .build/artifacts -type d -name Sparkle.framework -not -path '*ios*' -not -path '*maccatalyst*' 2>/dev/null | head -1 || true)"

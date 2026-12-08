@@ -26,6 +26,8 @@ Usage:
   macpeek peek preview <folder>        Render every widget at every size
   macpeek peek install <folder>        Build if needed, check, and install into MacPeek
   macpeek peek list                    Installed peeks
+  macpeek peek gallery [query]         Search the gallery of reviewed peeks
+  macpeek peek get <id>                Install a gallery peek (checked against its pinned SHA-256)
 
 Options: --json prints the raw result. --socket <path> uses another control socket.
 """
@@ -269,6 +271,12 @@ func runPeekCommand() throws {
             }
             table(rows, header: ["ID", "NAME", "VERSION", "STATE"])
         }
+    case "gallery":
+        let query = arguments.count > 2 ? arguments[2...].joined(separator: " ") : nil
+        try Client().call("gallery_search", query.map { ["query": .string($0)] } ?? [:])
+    case "get":
+        guard arguments.count > 2 else { fail("Give a gallery id: macpeek peek get com.example.brewpeek") }
+        try Client().call("gallery_install", ["id": .string(arguments[2])])
     default:
         print(usage)
         exit(64)

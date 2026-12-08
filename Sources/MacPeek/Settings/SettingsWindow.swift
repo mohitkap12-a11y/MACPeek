@@ -446,6 +446,33 @@ private struct PeeksPane: View {
                 Link("Browse the gallery", destination: URL(string: "https://macpeek.app/plugins")!)
             }
         }
+        SettingsGroup(title: "Gallery", footnote: "Every gallery peek was reviewed, and is pinned to the SHA-256 of the reviewed package: MacPeek refuses a download that doesn't match.") {
+            if let error = peeks.galleryError {
+                Text(error).font(.callout).foregroundStyle(PeekTheme.muted)
+            } else if peeks.gallery.isEmpty {
+                ProgressView().controlSize(.small)
+            }
+            ForEach(peeks.gallery) { entry in
+                let installed = peeks.installed.first { $0.id == entry.id }
+                HStack(spacing: 10) {
+                    Image(systemName: entry.icon).foregroundStyle(PeekTheme.accent).frame(width: 22)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(entry.name).font(.system(size: 12.5, weight: .semibold))
+                        Text("\(entry.summary) · \(entry.author)").font(.caption).foregroundStyle(PeekTheme.muted).lineLimit(1)
+                    }
+                    Spacer()
+                    if peeks.galleryInstalling == entry.id {
+                        ProgressView().controlSize(.small)
+                    } else if let installed, installed.manifest.version == entry.version {
+                        Text("Installed").font(.caption).foregroundStyle(PeekTheme.muted)
+                    } else {
+                        Button(installed == nil ? "Get" : "Update") { Task { await peeks.installFromGallery(entry) } }
+                            .controlSize(.small)
+                    }
+                }
+            }
+        }
+        .task { await peeks.loadGallery() }
         SettingsGroup(title: "Built-in peeks", footnote: "A peek that is off does no work: no widget, no screen, no agent tools.") {
             ForEach(BuiltinPeeks.all.filter { $0.id != BuiltinPeeks.systemID }, id: \.id) { manifest in
                 Toggle(isOn: Binding(

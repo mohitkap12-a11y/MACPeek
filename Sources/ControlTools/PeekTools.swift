@@ -12,9 +12,13 @@ public struct PeekToolProvider: ToolProvider {
     let setBuiltin: @Sendable (_ id: String, _ enabled: Bool) -> Void
     /// After an install: the app shows "New peek ready · Review permissions · Enable".
     let onInstalled: @Sendable (InstalledPeek) -> Void
+    /// The reviewed-peek gallery (hash-pinned packages).
+    let gallery: GalleryClient
 
     public init(store: PeekStore, host: PeekHost, hostVersion: String, disabledBuiltins: @escaping @Sendable () -> Set<String>,
-                setBuiltin: @escaping @Sendable (String, Bool) -> Void, onInstalled: @escaping @Sendable (InstalledPeek) -> Void) {
+                setBuiltin: @escaping @Sendable (String, Bool) -> Void, onInstalled: @escaping @Sendable (InstalledPeek) -> Void,
+                gallery: GalleryClient = GalleryClient()) {
+        self.gallery = gallery
         self.store = store
         self.host = host
         self.hostVersion = hostVersion
@@ -55,6 +59,14 @@ public struct PeekToolProvider: ToolProvider {
             ControlTool(name: "peek_install", title: "Install a peek",
                         description: "Install (or update) a built peek from a folder. MacPeek then shows it to the person to review permissions and turn on.",
                         inputSchema: ["type": "object", "properties": ["folder": Self.folder], "required": ["folder"]],
+                        group: .peeks, peek: BuiltinPeeks.systemID),
+            ControlTool(name: "gallery_search", title: "Search the peek gallery",
+                        description: "Search the MacPeek gallery of reviewed peeks (each pinned to the SHA-256 of the reviewed package). Returns ids to pass to gallery_install.",
+                        inputSchema: ["type": "object", "properties": ["query": ["type": "string", "description": "Words to match; omit to list all."]]],
+                        group: .read, peek: BuiltinPeeks.systemID),
+            ControlTool(name: "gallery_install", title: "Install a gallery peek",
+                        description: "Download a gallery peek, check it against its pinned SHA-256 and install it as Verified. MacPeek then asks the person to review its permissions.",
+                        inputSchema: ["type": "object", "properties": ["id": Self.id], "required": ["id"]],
                         group: .peeks, peek: BuiltinPeeks.systemID),
             ControlTool(name: "peek_enable", description: "Turn a peek on. A third-party peek must have its permissions approved in MacPeek first.",
                         inputSchema: ["type": "object", "properties": ["id": Self.id], "required": ["id"]], group: .peeks, peek: BuiltinPeeks.systemID),
@@ -132,6 +144,32 @@ public struct PeekToolProvider: ToolProvider {
             }
             return ToolOutput(text: (failures.isEmpty ? "Every widget rendered." : "\(failures.count) render(s) failed.") + "\n" + lines.joined(separator: "\n"),
                               data: ["renders": try JSONValue.encode(results)], isError: !failures.isEmpty)
+        case "gallery_search":
+            let catalog: GalleryCatalog
+            do { catalog = try await gallery.catalog() } catch { return .failure((error as? LocalizedError)?.errorDescription ?? "\(error)") }
+            let entries = catalog.search(arguments["query"]?.stringValue, hostVersion: hostVersion)
+            let installed = Dictionary(uniqueKeysWithValues: store.installed().map { ($0.id, $0.manifest.version) })
+            let rows: [JSONValue] = entries.map { entry in
+                ["id": .string(entry.id), "name": .string(entry.name), "version": .string(entry.version), "author": .string(entry.author),
+                 "summary": .string(entry.summary), "installedVersion": installed[entry.id].map { .string($0) } ?? .null,
+                 "permissions": .array(entry.permissions.descriptions.map { .string($0) })]
+            }
+            let text = entries.isEmpty ? "No gallery peeks match."
+                : entries.map { "\($0.name) (\($0.id)) \($0.version) by \($0.author): \($0.summary)" }.joined(separator: "\n")
+            return ToolOutput(text: text, data: ["peeks": .array(rows)])
+        case "gallery_install":
+            let id = try peekID()
+            do {
+                let catalog = try await gallery.catalog()
+                guard let entry = catalog.entry(id) else { throw GalleryError.notInGallery(id) }
+                let peek = try await gallery.install(entry, into: store)
+                await host.stop(peek.id)
+                onInstalled(peek)
+                return ToolOutput(text: "Installed \(peek.manifest.name) \(peek.manifest.version) from the gallery (Verified). It stays off until the person reviews its permissions in MacPeek.",
+                                  data: ["id": .string(peek.id), "needsReview": .bool(peek.needsApproval), "sha256": .string(peek.record.sha256)])
+            } catch let error as LocalizedError {
+                return .failure(error.errorDescription ?? "Install failed.")
+            }
         case "peek_install":
             let target = try folder()
             do {
