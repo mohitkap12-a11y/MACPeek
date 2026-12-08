@@ -45,8 +45,22 @@ reads every 5 seconds, a per-process scan every 10 seconds for the process alert
 tested on Linux. Only `BonjourListener` (Network.framework) and `KeychainIdentityStore` are macOS-only. The app's
 `RemoteManagementController` creates them only when the person turns Remote management on. See [remote.md](remote.md).
 
+## Peeks, Home and MCP (1.0)
+- `PeekKit` (UI-free): manifest, permissions, declarative card schema, JSON-RPC stdio protocol, `PeekProcess` (runs a peek
+  under `sandbox-exec`; network and file writes only as granted), `PeekStore`, `PeekHash`, `PeekScaffold`, and
+  `GalleryCatalog`/`GalleryClient` (https download, SHA-256 pin, id check).
+- `HomeKit` (UI-free): 4-column grid layout engine, widget sizes S/M/L/W/XL, edit operations. `HomeWidgets` renders the
+  built-ins as cards; third-party widgets come from `PeekHost.render`.
+- `ControlKit` + `ControlTools` (UI-free): tool registry grouped read/act/settings/peeks, per-group policy
+  (allow/ask/deny), activity log, and `MCPServer` on a 0600 unix socket with a peer-UID check. `MacPeekCLI` is the
+  `macpeek` CLI and the stdio MCP bridge.
+- `LookKit` (UI-free): themes, accents, status palettes, menu-bar looks. In the app `ThemeRuntime.shared` holds the
+  current look; `PeekTheme` colours are dynamic, and root views redraw on `lookVersion`.
+- App side: `PeekController` (installed peeks, approvals, gallery, MCP server lifecycle), `HomeModel` (ticks only widgets
+  on screen), `HomeView`, `SettingsWindowController` (own window, 11 panes), `GlobalHotKey` (⌥⌘M by default).
+
 ## Navigation
-`UtilityRouter` owns a `Route` (`launcher`, `utility(id)`, `manage`, `settings`, `remote`, `about`, `support`) inside the single compact
+`UtilityRouter` owns a `Route` (`launcher` = Home, `allPeeks`, `peek(id)`, `utility(id)`, `manage`, `remote`, `about`, `support`; settings open in their own window) inside the single compact
 popover. Every sub-screen has a back button; the popover always reopens on the launcher.
 
 ## Safe termination

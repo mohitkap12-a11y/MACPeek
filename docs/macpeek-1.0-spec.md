@@ -34,7 +34,8 @@ Decisions agreed before implementation. Canvas with the final designs: Final pag
 - After install MacPeek shows "New peek ready · Review permissions · Enable" — live in 1–2 clicks.
 
 ## MCP + CLI
-- `macpeek` CLI and `macpeek mcp` (stdio) talk to the running app over a local unix socket; nothing listens on the network.
+- `macpeek` CLI (SwiftPM target `MacPeekCLI`, product `macpeek-cli`, shipped as `Contents/Helpers/macpeek` and linked to
+  `~/.local/bin/macpeek` from Settings → AI & MCP) and `macpeek mcp` (stdio) talk to the running app over a local unix socket; nothing listens on the network.
 - Tools cover every peek's reads and actions plus settings, looks and Home layout.
 - Defaults: reads allowed; kill/quit/container/peek install ask each time in MacPeek; settings changes allowed. Editable per
   group in Settings → AI & MCP, with an activity log.
@@ -42,8 +43,10 @@ Decisions agreed before implementation. Canvas with the final designs: Final pag
 ## Website (MACPeek-Web)
 - Homepage redesign (Glass theme, themes, customizable Home, peeks, MCP).
 - `/plugins` gallery, `/docs/plugins` (manifest, cards, permissions, agent prompt), `/docs/mcp` (setup per agent, tool reference).
-- Submissions via GitHub: "Submit a peek" opens a prefilled issue form in the public `macpeek-plugins` catalog repo; approval
-  adds it to `catalog.json`; the site builds gallery pages from it.
+- Submissions via GitHub: "Submit a peek" opens a prefilled issue form in the `macpeek-plugins` catalog repo; approval
+  merges the peek, the publish workflow packages it (zip + SHA-256) and opens a PR on MACPeek-Web that updates
+  `public/plugins/catalog.json`; the site builds the gallery from it. The repo is private for now, so public submissions
+  need it made public (or another intake).
 
 ## Delivery
 - Branch `claude/vigilant-rubin-kee6ws` in each repo; one PR per repo at the end. MacPeek Remote is out of scope.
