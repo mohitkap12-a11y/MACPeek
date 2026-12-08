@@ -92,16 +92,20 @@ public final class PeekProcess: @unchecked Sendable {
         return try message.decodeResult(R.self)
     }
 
-    /// Sends one request and waits for its answer.
-    public func send(method: String, params: JSONValue, timeout: TimeInterval) async throws -> RPCMessage {
-        lock.lock()
-        guard let stdin, process?.isRunning == true else {
-            lock.unlock()
-            throw RPCError(code: RPCError.unavailable, message: "\(configuration.peekID) is not running.")
-        }
+    /// The pipe to write to and the next request id, or nil when the peek is not running.
+    private func reserveRequest() -> (FileHandle, Int)? {
+        lock.lock(); defer { lock.unlock() }
+        guard let stdin, process?.isRunning == true else { return nil }
         let id = nextID
         nextID += 1
-        lock.unlock()
+        return (stdin, id)
+    }
+
+    /// Sends one request and waits for its answer.
+    public func send(method: String, params: JSONValue, timeout: TimeInterval) async throws -> RPCMessage {
+        guard let (stdin, id) = reserveRequest() else {
+            throw RPCError(code: RPCError.unavailable, message: "\(configuration.peekID) is not running.")
+        }
         let line = try RPCMessage(id: .number(Double(id)), method: method, params: params).line() + "\n"
 
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<RPCMessage, Error>) in
@@ -270,6 +274,13 @@ public enum PeekSandbox {
         lines.append("(deny file-write*)")
         lines.append("(allow file-write* (subpath \(quoted(dataFolder.path))) (subpath \"/private/var/folders\") (subpath \"/private/tmp\") "
                      + "(literal \"/dev/null\") (literal \"/dev/stdout\") (literal \"/dev/stderr\") (literal \"/dev/tty\"))")
+        // Folders the peek declared (and the person approved) in permissions.files: it may change files there.
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        for path in manifest.permissions.files {
+            let expanded = path.hasPrefix("~") ? home + path.dropFirst() : path
+            guard expanded.hasPrefix("/"), expanded != "/" else { continue }
+            lines.append("(allow file-write* (subpath \(quoted(expanded))))")
+        }
         lines.append("(deny file-write* (subpath \(quoted(peekFolder.path))))")
         if manifest.permissions.network.isEmpty {
             lines.append("(deny network-outbound)")

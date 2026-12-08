@@ -29,6 +29,10 @@ public final class MCPServer: @unchecked Sendable {
         self.describe = describe
     }
 
+    private func setClientName(_ name: String) {
+        lock.lock(); clientName = name; lock.unlock()
+    }
+
     public var client: String {
         lock.lock(); defer { lock.unlock() }
         return clientName
@@ -51,7 +55,7 @@ public final class MCPServer: @unchecked Sendable {
             switch method {
             case "initialize":
                 if let name = message.params?["clientInfo"]?["name"]?.stringValue, !name.isEmpty {
-                    lock.lock(); clientName = name; lock.unlock()
+                    setClientName(name)
                 }
                 let requested = message.params?["protocolVersion"]?.stringValue ?? Self.supportedProtocolVersions[0]
                 let version = Self.supportedProtocolVersions.contains(requested) ? requested : Self.supportedProtocolVersions[0]

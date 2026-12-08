@@ -26,6 +26,7 @@ Usage:
   macpeek peek preview <folder>        Render every widget at every size
   macpeek peek install <folder>        Build if needed, check, and install into MacPeek
   macpeek peek list                    Installed peeks
+  macpeek peek hash <folder>           The SHA-256 MacPeek pins for this package (for gallery reviews)
   macpeek peek gallery [query]         Search the gallery of reviewed peeks
   macpeek peek get <id>                Install a gallery peek (checked against its pinned SHA-256)
 
@@ -270,6 +271,17 @@ func runPeekCommand() throws {
                 return [peek["id"]?.stringValue ?? "", peek["name"]?.stringValue ?? "", peek["builtIn"]?.boolValue == true ? "built-in" : (peek["version"]?.stringValue ?? ""), state]
             }
             table(rows, header: ["ID", "NAME", "VERSION", "STATE"])
+        }
+    case "hash":
+        // Works without MacPeek running: installs into a throwaway store and prints the fingerprint it recorded.
+        let folder = folderArgument(2)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("macpeek-hash-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let peek = try PeekStore(root: scratch).install(from: folder, source: .local)
+        if jsonOutput {
+            print(JSONValue.object(["id": .string(peek.id), "version": .string(peek.manifest.version), "sha256": .string(peek.record.sha256)]).pretty)
+        } else {
+            print(peek.record.sha256)
         }
     case "gallery":
         let query = arguments.count > 2 ? arguments[2...].joined(separator: " ") : nil

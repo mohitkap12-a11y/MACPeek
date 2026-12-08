@@ -156,7 +156,8 @@ public struct PeekPermissions: Codable, Equatable, Hashable, Sendable {
     public var commands: [String]
     /// Hosts the peek connects to (`api.github.com`). Empty means no network.
     public var network: [String]
-    /// Files or folders read, `~` allowed (`~/Library/Preferences/com.apple.dock.plist`).
+    /// Files or folders the peek changes, `~` allowed (`/opt/homebrew`). Reading needs no permission; writing anywhere
+    /// else than its own data folder is blocked by the sandbox.
     public var files: [String]
     /// Ids of the peek's own destructive tools. Each asks before it runs.
     public var actions: [String]
@@ -195,7 +196,7 @@ public struct PeekPermissions: Codable, Equatable, Hashable, Sendable {
         var lines: [String] = []
         if !commands.isEmpty { lines.append("Runs " + commands.joined(separator: ", ")) }
         if !network.isEmpty { lines.append("Connects to " + network.joined(separator: ", ")) }
-        if !files.isEmpty { lines.append("Reads " + files.joined(separator: ", ")) }
+        if !files.isEmpty { lines.append("Changes files in " + files.joined(separator: ", ")) }
         if !actions.isEmpty { lines.append("Can change your Mac: " + actions.joined(separator: ", ") + " (asks each time)") }
         return lines.isEmpty ? ["Nothing beyond drawing its widgets"] : lines
     }

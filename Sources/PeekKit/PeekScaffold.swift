@@ -182,7 +182,7 @@ public enum PeekScaffold {
 
         ## Permissions
         Declare everything in `peek.json` → `permissions`: `commands` (executables you run with `Shell.run`), `network` (hosts),
-        `files` (paths you read). The person approves them on install. Without network hosts the peek runs with no network.
+        `files` (folders you change; reading needs none). The person approves them on install. Without network hosts the peek runs with no network.
         Write only inside `peek.dataDirectory`.
 
         ## Build, check, install

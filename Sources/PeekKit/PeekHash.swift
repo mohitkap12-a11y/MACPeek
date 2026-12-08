@@ -5,7 +5,7 @@ import CryptoKit
 import Crypto
 #endif
 
-/// SHA-256 fingerprints. Gallery packages are pinned by the hash of their archive; an installed peek's folder is
+/// SHA-256 fingerprints. Gallery packages are pinned by the hash of their unpacked folder; an installed peek's folder is
 /// fingerprinted so MacPeek notices when its files change after approval.
 public enum PeekHash {
     public static func sha256(_ data: Data) -> String {

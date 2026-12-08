@@ -13,7 +13,7 @@ import RemoteAgent
 /// stores and tools.
 @MainActor
 final class PeekController: ObservableObject {
-    static var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0" }
+    nonisolated static var appVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0" }
 
     let peekStore: PeekStore
     let host: PeekHost
@@ -77,6 +77,8 @@ final class PeekController: ObservableObject {
     var catalog: [PeekManifest] {
         BuiltinPeeks.all.filter { !disabledBuiltins.contains($0.id) } + installed.filter(\.isRunnable).map(\.manifest)
     }
+
+    private func currentCatalog() -> [PeekManifest] { catalog }
 
     func isBuiltinEnabled(_ id: String) -> Bool { !disabledBuiltins.contains(id) }
 
@@ -182,7 +184,7 @@ final class PeekController: ObservableObject {
             Task { @MainActor in self?.homeVersion += 1 }
         }
         let catalogReader: @Sendable () async -> [PeekManifest] = { [weak self] in
-            await MainActor.run { self?.catalog ?? BuiltinPeeks.all }
+            await self?.currentCatalog() ?? BuiltinPeeks.all
         }
         let peeks = PeekToolProvider(
             store: store, host: host, hostVersion: Self.appVersion,

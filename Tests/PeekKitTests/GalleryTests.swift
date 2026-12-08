@@ -14,6 +14,11 @@ final class GalleryTests: XCTestCase {
 
     /// A built peek, zipped, and its pinned fingerprint as the gallery would publish it.
     private func package() throws -> (zip: URL, sha256: String, root: URL) {
+        for tool in ["zip", "unzip"] where !["/usr/bin", "/usr/local/bin", "/bin"].contains(where: {
+            FileManager.default.isExecutableFile(atPath: "\($0)/\(tool)")
+        }) {
+            throw XCTSkip("\(tool) is not installed")
+        }
         let root = try temporaryFolder()
         let folder = root.appendingPathComponent("counter", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
