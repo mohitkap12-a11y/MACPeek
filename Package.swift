@@ -67,6 +67,9 @@ let package = Package(
         .library(name: "BatchKit", targets: ["BatchKit"]),
         .library(name: "RemoteProtocol", targets: ["RemoteProtocol"]),
         .library(name: "RemoteAgent", targets: ["RemoteAgent"]),
+        .library(name: "PeekKit", targets: ["PeekKit"]),
+        .library(name: "MacPeekPluginKit", targets: ["MacPeekPluginKit"]),
+        .library(name: "HomeKit", targets: ["HomeKit"]),
     ],
     dependencies: sparkleDependencies + cryptoDependencies,
     targets: [
@@ -105,6 +108,14 @@ let package = Package(
                            "ContainerPeekKit", "GPUPeekKit", "ModelPeekKit", "VitalsKit", "SensorsKit", "BatchKit"],
             path: "Sources/RemoteAgent"
         ),
+        // Peeks (plugins): manifest, declarative cards, the stdio protocol, permissions, the store and the process runner.
+        .target(name: "PeekKit", dependencies: ["MacPeekCore"] + cryptoTargetDependencies, path: "Sources/PeekKit"),
+        // The Home screen: the 4-column widget grid, its layout engine and storage.
+        .target(name: "HomeKit", dependencies: ["PeekKit"], path: "Sources/HomeKit"),
+        // The one-file kit a peek is written with (copied into each new peek by `macpeek peek new`).
+        .target(name: "MacPeekPluginKit", path: "Sources/MacPeekPluginKit"),
+        // A tiny peek built with the kit; PeekKitTests runs it to check both ends of the protocol.
+        .executableTarget(name: "macpeek-example-peek", dependencies: ["MacPeekPluginKit"], path: "Sources/ExamplePeek"),
         // SwiftUI/AppKit app. macOS only (files are guarded with #if os(macOS)).
         .executableTarget(
             name: "MacPeek",
@@ -192,6 +203,8 @@ let package = Package(
                     path: "Tests/VitalsKitTests"),
         .testTarget(name: "SensorsKitTests", dependencies: ["SensorsKit"], path: "Tests/SensorsKitTests"),
         .testTarget(name: "BatchKitTests", dependencies: ["BatchKit", "MacPeekCore"], path: "Tests/BatchKitTests"),
+        .testTarget(name: "PeekKitTests", dependencies: ["PeekKit", "MacPeekCore", "macpeek-example-peek"], path: "Tests/PeekKitTests"),
+        .testTarget(name: "HomeKitTests", dependencies: ["HomeKit", "PeekKit"], path: "Tests/HomeKitTests"),
         .testTarget(name: "RemoteCryptoTests", dependencies: ["RemoteCrypto"], path: "Tests/RemoteCryptoTests"),
         .testTarget(name: "RemoteProtocolTests", dependencies: ["RemoteProtocol", "RemoteCrypto", "MacPeekCore", "PortPeekKit",
                                                        "ProcessPeekKit"], path: "Tests/RemoteProtocolTests"),
