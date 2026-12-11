@@ -35,10 +35,26 @@ of the Mac's own MacPeek Remote account asks for it (`vitals.history`, `alerts.r
 
 ## Menu-bar readout
 
-Settings ▸ Menu bar: any of **CPU**, **Memory**, **Network ↓↑**, **GPU** and **Temperature**, shown in a fixed order next to
-the icon (or instead of it, unless Remote management is on: its dot must stay visible). Values use a 12 pt monospaced-digit
-font so they stay readable and do not jump as they change; warning values are orange and critical values red (CPU and GPU
-from 70 % / 90 %, memory by pressure, temperature from 85 °C / 95 °C). If the menu bar is full, macOS hides the item; see
+Settings ▸ Menu Bar: any of **CPU**, **Memory**, **Network ↓↑**, **GPU** and **Temperature**, in the order you choose (the
+arrows next to each reading move it), next to the icon or instead of it (with Remote management on, a dot stays visible).
+Values use fixed-width digits and the item is sized for the widest value each reading can show, so it never jumps as
+values change. Warning values are orange and critical values red (CPU and GPU from 70 % / 90 %, memory by pressure,
+temperature from 85 °C / 95 °C).
+
+The look is yours to choose, with a live preview on a light and a dark menu bar:
+
+- **Presets**: Classic (the original look), Minimal, Meters, Colourful and Stacked, one click each.
+- **Layout**: label and value (`CPU 42%`), value only (`42%`), or stacked (a small label above its value).
+- **Meter**: none, a small bar or a ring before CPU, memory, GPU and temperature (30–100 °C).
+- **Separator** (space, line, dot) and **spacing** (tight, normal, wide).
+- **Text**: size (11, 12 or 13 pt), typeface (System, Rounded, Monospaced) and weight.
+- **Colour**: Monochrome, Warnings only (the default), By load (green, orange, red), or a custom colour from macOS's
+  accent colours, with orange and red still for high values.
+- **Icon**: MacPeek's magnifier, a gauge, a pulse, a chip, or none while readings are shown.
+
+While everything is drawn in the menu bar's own colour the item is a template image that macOS tints for light, dark and
+highlighted menu bars; coloured styles are drawn again whenever the menu bar's appearance changes. **Reset** restores the
+original look. If the menu bar is full, macOS hides the item; see
 [Hidden icon](#hidden-icon).
 
 ## History

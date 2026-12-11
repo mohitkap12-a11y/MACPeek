@@ -48,7 +48,7 @@ inspecting and understanding the things macOS makes unnecessarily difficult to s
 | **ContainerPeek** | Which containers and VMs are running, and what are they costing me? | ✅ Available |
 | **ModelPeek** | Which local LLMs are loaded, and how much memory and GPU are they using? | ✅ Available |
 
-Open MacPeek's menu-bar icon to see the launcher. **Manage utilities** (or Settings → Manage utilities) lists
+Open MacPeek's menu-bar icon to see the launcher. **Manage utilities** (or Settings → Utilities) lists
 every utility with a description, what it reads, what access it needs, and an on/off switch. A utility that
 is switched off does no work at all: no polling, no scanning, nothing in the launcher.
 
