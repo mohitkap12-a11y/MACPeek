@@ -100,13 +100,15 @@ private struct SidebarRow: View {
     let badge: String?
     let action: () -> Void
     @State private var hovering = false
+    /// Readable on the accent in both appearances (the dark accent is a light indigo).
+    private static let onAccent = Color(light: 0xFFFFFF, dark: 0x16163A)
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: pane.symbol)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(selected ? Color.white : Color.primary.opacity(0.75))
+                    .foregroundStyle(selected ? Self.onAccent : Color.primary.opacity(0.75))
                     .frame(width: 24, height: 24)
                     .background(selected ? PeekTheme.accent : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
                     .accessibilityHidden(true)
