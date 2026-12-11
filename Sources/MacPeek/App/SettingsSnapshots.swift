@@ -62,6 +62,22 @@ enum SettingsSnapshots {
                     to: folder.appendingPathComponent("\(mode.rawValue)-styles.png"), titled: false)
         }
 
+        // Retina images for the README and the website.
+        settings.menuBarMetrics = [.cpu, .memory, .gpu, .temperature]
+        settings.appearance = .dark
+        controller.pane = .menuBar
+        capture(controller.makeContentView(), size: SettingsWindowController.defaultSize, mode: .dark,
+                to: folder.appendingPathComponent("readme-settings-menubar-dark.png"), titled: true, scale: 2)
+        settings.appearance = .light
+        controller.pane = .general
+        capture(controller.makeContentView(), size: SettingsWindowController.defaultSize, mode: .light,
+                to: folder.appendingPathComponent("readme-settings-general-light.png"), titled: true, scale: 2)
+        for mode in [AppearanceMode.light, .dark] {
+            settings.appearance = mode
+            capture(AnyView(StyleGallery(presetsOnly: true).environmentObject(settings)), size: NSSize(width: 620, height: 470),
+                    mode: mode, to: folder.appendingPathComponent("readme-menubar-presets-\(mode.rawValue).png"), titled: false, scale: 2)
+        }
+
         // Remote Management while on, for the sections shown only then.
         remote.setEnabled(true)
         spin(3)
@@ -80,7 +96,8 @@ enum SettingsSnapshots {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
-    private static func capture(_ view: AnyView, size: NSSize, mode: AppearanceMode, to url: URL, titled: Bool) {
+    private static func capture(_ view: AnyView, size: NSSize, mode: AppearanceMode, to url: URL, titled: Bool,
+                                scale: CGFloat = 1) {
         let style: NSWindow.StyleMask = titled ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : [.borderless]
         let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: size), styleMask: style,
                               backing: .buffered, defer: false)
@@ -96,7 +113,11 @@ enum SettingsSnapshots {
         spin(0.8)
         host.layoutSubtreeIfNeeded()
         let bounds = host.bounds
-        guard let rep = host.bitmapImageRepForCachingDisplay(in: bounds) else { return }
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * scale),
+                                         pixelsHigh: Int(bounds.height * scale), bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0) else { return }
+        rep.size = bounds.size
         host.cacheDisplay(in: bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: url)
         window.orderOut(nil)
@@ -107,9 +128,11 @@ enum SettingsSnapshots {
 /// Every preset and a range of single changes, each on a light and a dark menu bar.
 private struct StyleGallery: View {
     @EnvironmentObject private var settings: AppSettings
+    var presetsOnly = false
 
     private var variants: [(String, MenuBarStyle)] {
-        var list: [(String, MenuBarStyle)] = MenuBarPreset.allCases.map { ("Preset: \($0.title)", $0.style) }
+        var list: [(String, MenuBarStyle)] = MenuBarPreset.allCases.map { (presetsOnly ? $0.title : "Preset: \($0.title)", $0.style) }
+        if presetsOnly { return list }
         var s = MenuBarStyle.default
         s.meter = .bar; list.append(("Bar meters", s))
         s = .default; s.meter = .ring; s.colorMode = .accent; s.tint = .purple; list.append(("Rings, purple", s))
@@ -127,7 +150,8 @@ private struct StyleGallery: View {
             ForEach(Array(variants.enumerated()), id: \.offset) { _, variant in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(variant.0).font(.system(size: 11, weight: .semibold)).foregroundStyle(PeekTheme.muted)
-                    MenuBarPreview(metrics: [.cpu, .memory, .network, .gpu, .temperature], style: variant.1,
+                    MenuBarPreview(metrics: presetsOnly ? [.cpu, .memory, .gpu, .temperature] : [.cpu, .memory, .network, .gpu, .temperature],
+                                   style: variant.1,
                                    sample: MenuBarSettingsPane.sample)
                 }
             }

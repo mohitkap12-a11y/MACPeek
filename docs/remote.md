@@ -32,7 +32,7 @@ the first 8 bytes of SHA-256 of the public key, shown in four groups.
 
 ## Adding a Mac
 
-**Add to my account…** in Settings ▸ Remote management is the only way to add a Mac, on the same network or not. The
+**Add to my account…** in Settings ▸ Remote Management is the only way to add a Mac, on the same network or not. The
 code is `Sources/RemoteCrypto/AccountJoin.swift` and `Sources/RemoteAgent/AccountJoinFlow.swift`; the service side is
 MacPeek Remote's `cloud/src/joins.ts`.
 
@@ -123,12 +123,12 @@ Errors: `unsupportedVersion`, `unknownOperation`, `invalidPayload`, `notPermitte
 | `workspace.status` | — | Returns the workspace id, the revocation list number and a fresh claim |
 | `workspace.revocations` | a revocation list | Stored when signed by the pinned workspace key with a higher number than the one held; open sessions of newly revoked devices end at once. Any console of the account may deliver it |
 
-**On the Mac**, Settings ▸ Remote management shows the account, the access its devices get, the devices that connected
+**On the Mac**, Settings ▸ Remote Management shows the account, the access its devices get, the devices that connected
 and **Remove from account**. Every change is in the activity log.
 
 ## Tunnels
 
-**Allow tunnels** (Settings ▸ Remote management ▸ Tunnels) lets devices of the account with View and act reach a TCP
+**Allow tunnels** (Settings ▸ Remote Management ▸ Tunnels) lets devices of the account with View and act reach a TCP
 port on the Mac's own `127.0.0.1` as if it were on theirs: SSH, a dev server, a database. It is a fourth switch, off by
 default and separate from **Allow actions**: *Off*, *SSH only* (port 22, what turning it on suggests), *SSH and these
 ports*, or *Any port*. A tunnel never connects anywhere but `127.0.0.1`, so it cannot reach other computers on the Mac's
@@ -152,7 +152,7 @@ network. Tunnels on the local network are part of MacPeek Remote Pro; through th
 
 ## Batches
 
-**Allow installs** (Settings ▸ Remote management ▸ Permissions) lets devices of the account with View and act install
+**Allow installs** (Settings ▸ Remote Management ▸ Permissions) lets devices of the account with View and act install
 software on the Mac in batches. It is off by default and needs **Allow actions** too. Version 1 installs only what needs
 no administrator password, and runs every tool as the person MacPeek runs as: never `sudo`, never a shell, input closed so
 nothing can wait for a password.
@@ -193,7 +193,7 @@ detects changes; it cannot stop someone with access to the account from deleting
 ## Relay
 
 **Allow from anywhere** lets the devices of this Mac's account reach it from any network, without opening a port. It is
-turned on when the Mac joins an account, can be turned off in Settings ▸ Remote management, and needs Remote
+turned on when the Mac joins an account, can be turned off in Settings ▸ Remote Management, and needs Remote
 management on. The relay accepts only Macs whose claim the service holds, and only consoles that are active devices of
 that account, with a trial or subscription in force. The code is `Sources/RemoteAgent/RelayClient.swift` and
 `Sources/RemoteCrypto/Relay.swift`; the relay itself is in MacPeek Remote's `cloud/src/relay.ts`.

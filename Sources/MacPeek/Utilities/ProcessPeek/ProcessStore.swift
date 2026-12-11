@@ -67,7 +67,7 @@ final class ProcessStore: ObservableObject {
 
     func isOwned(_ entry: ProcessEntry) -> Bool { entry.isOwned(by: currentUID) }
 
-    /// Whether the list groups app helpers (Settings ▸ Behavior). A search always lists processes one by one.
+    /// Whether the list groups app helpers (Settings ▸ Processes). A search always lists processes one by one.
     var isGrouping: Bool { settings.groupAppHelpers && query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     /// `visible` with each app's helper processes under the app, in the list's order (a group sits where its first

@@ -184,7 +184,7 @@ private struct MacPeekRemoteSection: View {
     }
 }
 
-/// Settings ▸ Remote management ▸ Tunnels (MacPeek Remote Pro and Ultra): which ports of this Mac the account's devices may reach through a
+/// Settings ▸ Remote Management ▸ Tunnels (MacPeek Remote Pro and Ultra): which ports of this Mac the account's devices may reach through a
 /// tunnel, and the tunnels open now, each with Close.
 private struct TunnelsSection: View {
     @EnvironmentObject private var remote: RemoteManagementController
