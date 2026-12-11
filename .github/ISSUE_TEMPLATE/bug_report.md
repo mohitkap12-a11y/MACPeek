@@ -11,4 +11,4 @@ labels: bug
 
 **Utility affected** — PortPeek, DisplayPeek, … or the MacPeek shell
 
-**Environment** — MacPeek version, macOS version, chip (Apple silicon / Intel)
+**Environment** — MacPeek version, macOS version, chip (for example M1, M3 Pro)

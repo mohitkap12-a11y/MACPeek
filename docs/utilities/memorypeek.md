@@ -52,4 +52,4 @@ None. Every value above is readable by a normal user. libproc refuses other user
 The breakdown, pressure mapping, plain-language reading and process ordering are unit-tested with synthetic page counts. The
 live reader test runs in CI on macOS. **Not yet verified on hardware:** that `kern.memorystatus_vm_pressure_level` is readable
 without privileges on every supported macOS version (if it is not, pressure shows as not reported), and how closely the split
-matches Activity Monitor on Apple silicon and Intel Macs.
+matches Activity Monitor on Apple silicon Macs.

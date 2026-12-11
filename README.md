@@ -78,6 +78,8 @@ Download `MacPeek-x.y.z.dmg` from [Releases](../../releases/latest), drag **MacP
 launch it and look for the icon in the menu bar. Releases are Developer ID signed and notarized; verify the
 download against the published `SHA256SUMS`.
 
+Requires macOS 13 or later on a Mac with Apple silicon.
+
 ## Build from source
 Requires macOS 13+ and **full Xcode 15+** (Swift 5.9). The standalone *Command Line Tools* are not enough:
 SwiftUI's `@State` macro needs the `SwiftUIMacros` plugin that only Xcode ships. If you see
