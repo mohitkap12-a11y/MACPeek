@@ -52,6 +52,18 @@ final class RemoteManagementController: ObservableObject {
         if isEnabled { start() }
     }
 
+    /// One line on what Remote management is doing now, for Settings.
+    var statusText: String {
+        guard isEnabled else { return "Off" }
+        switch listenerStatus {
+        case .listening:
+            return relayStatus == .connected ? "On · local network and anywhere" : "On · listening on the local network"
+        case .starting: return "Starting…"
+        case .failed(let message): return "Not listening: \(message)"
+        case .stopped: return "On"
+        }
+    }
+
     var settings: RemoteSettings {
         RemoteSettings(isEnabled: isEnabled, allowActions: allowActions, allowFromAnywhere: allowFromAnywhere, tunnels: tunnels,
                        allowInstalls: allowInstalls)
@@ -147,7 +159,7 @@ final class RemoteManagementController: ObservableObject {
             // The point of adding a Mac from the Mac: its account reaches it from anywhere. Settings says so.
             setAllowFromAnywhere(true)
             notifications.notify(title: "This Mac is in \(account)'s account",
-                                 body: "Its devices can now reach it from anywhere through MacPeek's encrypted relay. Turn this off in MacPeek ▸ Settings ▸ Remote management.")
+                                 body: "Its devices can now reach it from anywhere through MacPeek's encrypted relay. Turn this off in MacPeek ▸ Settings ▸ Remote Management.")
         }
     }
 
@@ -253,7 +265,7 @@ final class RemoteManagementController: ObservableObject {
         self.identity = identity
         if loaded.replacedCopiedIdentity, let copiedAccount {
             notifications.notify(title: "Add this Mac to your account",
-                                 body: "This Mac was set up from another Mac, so it was using that Mac's identity. It has its own now: choose Add to my account in MacPeek ▸ Settings ▸ Remote management to add it to \(copiedAccount.name)'s account.")
+                                 body: "This Mac was set up from another Mac, so it was using that Mac's identity. It has its own now: choose Add to my account in MacPeek ▸ Settings ▸ Remote Management to add it to \(copiedAccount.name)'s account.")
         }
         let state = AgentState(identity: identity, store: store)
         Task {

@@ -9,7 +9,7 @@
    (Sources/MacPeek)               (Sources/MacPeekCore)
             |                                |
   Launcher · Router · Manager       ProcessTerminationService
-  Settings · About · SharedUI       PermissionService · ShellCommand
+  Settings window · About · SharedUI PermissionService · ShellCommand
             |                       UtilityCatalog · UtilitySelection
             |                       VitalsKit (alerts · history · readout · grouping)
             |                       SensorsKit (temperatures · fans · power)

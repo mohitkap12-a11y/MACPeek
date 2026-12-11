@@ -65,7 +65,7 @@ spaces). MacPeek never loads, unloads or changes a launchd job.
 
 ## Grouping app helpers
 Browsers and Electron apps run every tab, extension and GPU job in its own helper process, so an unfiltered list shows one
-browser as dozens of rows. With **Group app helper processes** on (Settings ▸ Behavior, on by default) the list shows one
+browser as dozens of rows. With **Group app helper processes** on (Settings ▸ Processes, on by default) the list shows one
 row per app with its process count and total memory; opening it lists the processes, each with the usual details and
 Quit. Grouping is by process name only:
 

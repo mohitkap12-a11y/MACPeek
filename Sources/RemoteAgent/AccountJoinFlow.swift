@@ -35,7 +35,7 @@ public protocol AccountHTTP: Sendable {
 
 /// "Add to my account" on this Mac, step by step (`AccountJoin` in RemoteCrypto describes the protocol): ask the service,
 /// let the person sign in on the web, wait for a console of the account to approve, then join. `onPhase` is told every
-/// change; the app shows it in Settings ▸ Remote management.
+/// change; the app shows it in Settings ▸ Remote Management.
 public actor AccountJoinFlow {
     public enum Phase: Equatable, Sendable {
         case idle

@@ -4,68 +4,49 @@ import RemoteAgent
 import RemoteCrypto
 import RemoteProtocol
 
-/// Settings ▸ Remote management: the off-by-default switch, adding this Mac to a MacPeek Remote account (or the account
+/// Settings ▸ Remote Management: the off-by-default switch, adding this Mac to a MacPeek Remote account (or the account
 /// it belongs to), access from anywhere, and the activity log.
 struct RemoteManagementView: View {
-    @EnvironmentObject private var router: UtilityRouter
     @EnvironmentObject private var remote: RemoteManagementController
     @EnvironmentObject private var intro: RemoteIntroController
 
     var body: some View {
-        VStack(spacing: 0) {
-            PeekHeader(title: "Remote management", subtitle: remote.isEnabled ? statusText : "Off",
-                       onBack: { router.go(.settings) })
-            Divider()
-            Form {
-                MacPeekRemoteSection(open: intro.show)
-                Section {
-                    Toggle("Allow MacPeek Remote to connect", isOn: Binding(get: { remote.isEnabled }, set: remote.setEnabled))
-                    Text("When on, devices of the MacPeek Remote account you add this Mac to can reach it as \"\(RemoteManagementController.deviceName)\", over an end-to-end encrypted connection. Nobody else can read anything. When off, nothing listens and nothing is advertised.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    if let error = remote.error {
-                        Text(error).font(.caption).foregroundStyle(.orange)
-                    }
+        Form {
+            MacPeekRemoteSection(open: intro.show)
+            Section("Connection") {
+                Toggle("Allow MacPeek Remote to connect", isOn: Binding(get: { remote.isEnabled }, set: remote.setEnabled))
+                Text("When on, devices of the MacPeek Remote account you add this Mac to can reach it as \"\(RemoteManagementController.deviceName)\", over an end-to-end encrypted connection. Nobody else can read anything. When off, nothing listens and nothing is advertised.")
+                    .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
+                if let error = remote.error {
+                    Text(error).font(.system(size: 11.5)).foregroundStyle(PeekTheme.warningText)
                 }
-                if remote.isEnabled, let snapshot = remote.snapshot {
-                    Section("Permissions") {
-                        Toggle("Allow actions", isOn: Binding(get: { remote.allowActions }, set: remote.setAllowActions))
-                        Text("Lets your account's devices free ports, quit processes and manage containers, with the same safety checks as on this Mac. Off until you turn it on. Every action is recorded below.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Toggle("Allow installs", isOn: Binding(get: { remote.allowInstalls }, set: remote.setAllowInstalls))
-                            .disabled(!remote.allowActions && !remote.allowInstalls)
-                        Text("Lets your account's devices install Homebrew packages, Ollama models and container images on this Mac in batches. Installs run as you and never use an administrator password. Needs \"Allow actions\". Every install is recorded below.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    if let membership = snapshot.membership {
-                        accountSection(membership, snapshot: snapshot)
-                        anywhereSection(snapshot)
-                        TunnelsSection(snapshot: snapshot)
-                    } else {
-                        joinSection()
-                    }
-                    activitySection(snapshot)
-                    Section("This Mac") {
-                        LabeledContent("Key fingerprint") {
-                            Text(snapshot.identity.fingerprint).font(.caption.monospaced()).textSelection(.enabled)
-                        }
+            }
+            if remote.isEnabled, let snapshot = remote.snapshot {
+                Section("Permissions") {
+                    Toggle("Allow actions", isOn: Binding(get: { remote.allowActions }, set: remote.setAllowActions))
+                    Text("Lets your account's devices free ports, quit processes and manage containers, with the same safety checks as on this Mac. Off until you turn it on. Every action is recorded below.")
+                        .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
+                    Toggle("Allow installs", isOn: Binding(get: { remote.allowInstalls }, set: remote.setAllowInstalls))
+                        .disabled(!remote.allowActions && !remote.allowInstalls)
+                    Text("Lets your account's devices install Homebrew packages, Ollama models and container images on this Mac in batches. Installs run as you and never use an administrator password. Needs \"Allow actions\". Every install is recorded below.")
+                        .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
+                }
+                if let membership = snapshot.membership {
+                    accountSection(membership, snapshot: snapshot)
+                    anywhereSection(snapshot)
+                    TunnelsSection(snapshot: snapshot)
+                } else {
+                    joinSection()
+                }
+                activitySection(snapshot)
+                Section("This Mac") {
+                    LabeledContent("Key fingerprint") {
+                        Text(snapshot.identity.fingerprint).font(.caption.monospaced()).textSelection(.enabled)
                     }
                 }
             }
-            .formStyle(.grouped)
-            // Use MacPeek's own background in every appearance; the system's grouped-form grey differs between System and Dark.
-            .scrollContentBackground(.hidden)
-            .background(PeekTheme.ground)
         }
-    }
-
-    private var statusText: String {
-        switch remote.listenerStatus {
-        case .listening:
-            return remote.relayStatus == .connected ? "On · local network and anywhere" : "On · listening on the local network"
-        case .starting: return "Starting…"
-        case .failed(let message): return "Not listening: \(message)"
-        case .stopped: return "On"
-        }
+        .settingsForm()
     }
 
     @ViewBuilder
@@ -74,7 +55,7 @@ struct RemoteManagementView: View {
             Toggle("Allow from anywhere", isOn: Binding(get: { remote.allowFromAnywhere }, set: remote.setAllowFromAnywhere))
                 .disabled(snapshot.membership == nil && !remote.allowFromAnywhere)
             Text("Lets the devices of this Mac's MacPeek Remote account reach it from any network, through MacPeek's relay, without opening a port. The connection stays end-to-end encrypted: the relay sees only which Mac and which of your devices connect, addresses, times and amounts of data. Actions still need \"Allow actions\".")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
             if remote.allowFromAnywhere || snapshot.membership == nil {
                 Label(relayText(snapshot), systemImage: relayIcon(snapshot))
                     .font(.caption)
@@ -115,7 +96,7 @@ struct RemoteManagementView: View {
             case .idle:
                 Button("Add to my account…") { remote.startJoin() }
                 Text("Sign in to your MacPeek Remote account in the browser, then approve this Mac in MacPeek Remote on your main Mac. It is then reachable on this network and from anywhere.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
             case .starting:
                 ProgressView("Asking MacPeek Remote…").controlSize(.small)
             case .signIn(let url):
@@ -129,14 +110,14 @@ struct RemoteManagementView: View {
                 Label("Approve this Mac in MacPeek Remote on your main Mac\(account.isEmpty ? "" : ", signed in as \(account)").",
                       systemImage: "hourglass")
                     .font(.callout)
-                Text("This Mac joins as soon as you approve it there.").font(.caption).foregroundStyle(.secondary)
+                Text("This Mac joins as soon as you approve it there.").font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
                 Button("Cancel", role: .cancel) { remote.cancelJoin() }
             case .joining:
                 ProgressView("Joining…").controlSize(.small)
             case .joined(let account):
                 Label("Added to \(account)'s account", systemImage: "checkmark.circle").foregroundStyle(.green)
             case .failed(let message):
-                Text(message).font(.caption).foregroundStyle(.orange)
+                Text(message).font(.system(size: 11.5)).foregroundStyle(PeekTheme.warningText)
                 Button("Try again") { remote.startJoin() }
             }
         }
@@ -150,7 +131,7 @@ struct RemoteManagementView: View {
                 ForEach(ConsoleRole.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             Text("Every device signed in to this account can connect, with at most this access. Devices removed from the account are refused as soon as one of its consoles tells this Mac.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
             ForEach(membership.devices.sorted { $0.lastConnected > $1.lastConnected }) { device in
                 HStack {
                     Circle().fill(snapshot.connectedConsoles.contains(device.id) ? Color.green : Color.secondary.opacity(0.4))
@@ -158,7 +139,7 @@ struct RemoteManagementView: View {
                         .accessibilityLabel(snapshot.connectedConsoles.contains(device.id) ? "Connected" : "Not connected")
                     Text(device.identity.name).font(.callout)
                     Spacer()
-                    Text(device.lastConnected, style: .relative).font(.caption).foregroundStyle(.secondary)
+                    Text(device.lastConnected, style: .relative).font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
                 }
             }
             HStack {
@@ -173,17 +154,17 @@ struct RemoteManagementView: View {
         Section("Activity") {
             let entries = snapshot.log.entries.suffix(20).reversed()
             if entries.isEmpty {
-                Text("Nothing yet.").font(.caption).foregroundStyle(.secondary)
+                Text("Nothing yet.").font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
             }
             ForEach(Array(entries)) { entry in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.event).font(.caption)
                     Text("\(entry.actor) · \(entry.outcome) · \(entry.date.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
                 }
             }
             if !snapshot.log.isIntact {
-                Text("The activity log has been changed outside MacPeek.").font(.caption).foregroundStyle(.orange)
+                Text("The activity log has been changed outside MacPeek.").font(.system(size: 11.5)).foregroundStyle(PeekTheme.warningText)
             }
         }
     }
@@ -196,14 +177,14 @@ private struct MacPeekRemoteSection: View {
     var body: some View {
         Section("MacPeek Remote") {
             Text("A separate console app for the Macs you look after, free for up to 3 on your network: each one live, alerts, every Peek and ⌘K search. Pro adds more Macs, 30 days of history, notifications, SSH and port tunnels; Ultra reaches them from anywhere through an end-to-end encrypted relay.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
             Button("See what MacPeek Remote does…", action: open)
                 .help("Opens the introduction to MacPeek Remote")
         }
     }
 }
 
-/// Settings ▸ Remote management ▸ Tunnels (MacPeek Remote Pro and Ultra): which ports of this Mac the account's devices may reach through a
+/// Settings ▸ Remote Management ▸ Tunnels (MacPeek Remote Pro and Ultra): which ports of this Mac the account's devices may reach through a
 /// tunnel, and the tunnels open now, each with Close.
 private struct TunnelsSection: View {
     @EnvironmentObject private var remote: RemoteManagementController
@@ -223,13 +204,13 @@ private struct TunnelsSection: View {
                 TextField("Ports, e.g. 3000, 5432", text: $portsText)
                     .onSubmit(savePorts)
                     .onAppear { portsText = remote.tunnels.ports.map(String.init).joined(separator: ", ") }
-                if let portsProblem { Text(portsProblem).font(.caption).foregroundStyle(.orange) }
+                if let portsProblem { Text(portsProblem).font(.system(size: 11.5)).foregroundStyle(PeekTheme.warningText) }
             }
             Text("Lets your account's devices with View and act reach a port on this Mac, such as its SSH server or a dev server, as if it were on theirs: on the local network with MacPeek Remote Pro, or from anywhere with Ultra. Tunnels only reach this Mac itself, never other computers on its network. Each one is shown here and in the menu bar while it is open, and recorded below.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
             if remote.tunnels.allows(TunnelPolicy.sshPort) {
                 Text("SSH needs Remote Login on in System Settings ▸ General ▸ Sharing.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
             }
             ForEach(snapshot.tunnels) { tunnel in
                 HStack {
@@ -237,7 +218,7 @@ private struct TunnelsSection: View {
                     VStack(alignment: .leading) {
                         Text("Port \(tunnel.port) · \(tunnel.consoleName)").font(.callout)
                         Text("\(tunnel.viaRelay ? "Through the relay" : "On the local network") · since \(tunnel.openedAt.formatted(date: .omitted, time: .shortened))")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
                     }
                     Spacer()
                     Button("Close") { remote.closeTunnel(tunnel.id) }

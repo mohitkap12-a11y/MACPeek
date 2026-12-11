@@ -5,8 +5,6 @@ enum Route: Equatable {
     case launcher
     case utility(String)
     case manage
-    case settings
-    case remote
     case about
     case support
     case alerts
@@ -21,6 +19,14 @@ final class UtilityRouter: ObservableObject {
     private let registry: UtilityRegistry
     /// Where Support was opened from, so its Back button returns there (launcher or About).
     private var supportOrigin: Route = .launcher
+
+    /// Opens the Settings window on a pane (set by the app; the popover closes first).
+    var onOpenSettings: (SettingsPane) -> Void = { _ in }
+    /// Shows a popover screen from outside the popover, e.g. History from the Settings window.
+    var onShow: (Route) -> Void = { _ in }
+
+    func openSettings(_ pane: SettingsPane = .general) { onOpenSettings(pane) }
+    func show(_ route: Route) { onShow(route) }
 
     init(registry: UtilityRegistry) {
         self.registry = registry

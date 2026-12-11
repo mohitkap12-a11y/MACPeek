@@ -22,9 +22,38 @@ inspecting and understanding the things macOS makes unnecessarily difficult to s
 |---|---|---|
 | <img src="docs/screenshots/gpupeek.png" width="260" alt="GPUPeek"> | <img src="docs/screenshots/history.png" width="260" alt="24-hour history"> | <img src="docs/screenshots/manage-utilities.png" width="260" alt="Manage utilities"> |
 
-| Settings | Light mode |
+| Light mode |
+|---|
+| <img src="docs/screenshots/launcher-light.png" width="260" alt="Launcher in light mode"> |
+
+### Settings window
+
+Settings open in a window of their own (the launcher's gear, ⌘, or **Settings…** in the icon's right-click menu), with a
+sidebar like System Settings and a search field that finds a pane by any setting in it: General, Menu Bar, Utilities,
+Alerts, History, Processes, Remote Management, Updates and Privacy. It follows MacPeek's theme in light and dark.
+
+<img src="docs/screenshots/settings-window-dark.png" width="780" alt="MacPeek's Settings window in dark mode, on the Menu Bar pane: a live preview of the menu-bar item on a light and a dark menu bar, presets, and the readings with switches and arrows to reorder them">
+
+### Make the menu bar yours
+
+Settings ▸ Menu Bar puts CPU, memory, network, GPU and temperature next to MacPeek's icon, in the order you choose, and
+styles them the way you like, with a live preview on a light and a dark menu bar:
+
+| Option | Choices |
 |---|---|
-| <img src="docs/screenshots/settings.png" width="260" alt="Settings"> | <img src="docs/screenshots/launcher-light.png" width="260" alt="Launcher in light mode"> |
+| **Presets** | Classic, Minimal, Meters, Colourful, Stacked: one click each, then change anything |
+| **Layout** | Label and value (`CPU 42%`), value only (`42%`), or stacked (a small label above its value) |
+| **Meter** | None, a mini bar, or a ring, before CPU, memory, GPU and temperature |
+| **Colour** | Monochrome, warnings only (orange and red when high), by load (green, orange, red), or a custom colour from nine |
+| **Text** | Size (small, regular, large), typeface (System, Rounded, Monospaced), weight (regular, medium, bold) |
+| **Separator and spacing** | Space, line or dot; tight, normal or wide |
+| **Icon** | MacPeek's magnifier, a gauge, a pulse, a chip, or none while readings are shown |
+
+<img src="docs/screenshots/menubar-presets.png" width="620" alt="The five menu-bar presets, each on a light and a dark menu bar: Classic, Minimal, Meters with bar gauges, Colourful with rings coloured by load, and Stacked">
+
+The item is sized for the widest value each reading can show, so it never jumps as numbers change, and a monochrome
+style stays a template image that macOS tints for any menu bar. Right-click the icon ▸ **Customize Menu Bar…** to get
+there directly.
 
 ## Utilities
 
@@ -48,12 +77,14 @@ inspecting and understanding the things macOS makes unnecessarily difficult to s
 | **ContainerPeek** | Which containers and VMs are running, and what are they costing me? | ✅ Available |
 | **ModelPeek** | Which local LLMs are loaded, and how much memory and GPU are they using? | ✅ Available |
 
-Open MacPeek's menu-bar icon to see the launcher. **Manage utilities** (or Settings → Manage utilities) lists
+Open MacPeek's menu-bar icon to see the launcher. **Manage utilities** (or Settings → Utilities) lists
 every utility with a description, what it reads, what access it needs, and an on/off switch. A utility that
 is switched off does no work at all: no polling, no scanning, nothing in the launcher.
 
 ## Features
-- Native Swift/SwiftUI, menu-bar only (no Dock icon), light/dark/system appearance (switch from the launcher's sun/moon button)
+- Native Swift/SwiftUI, menu-bar only (no Dock icon), light/dark/system appearance (Settings ▸ General)
+- A **Settings window** with a searchable sidebar, and a **customizable menu-bar item**: readings in any order, presets,
+  meters, colours, type, separators and icons (see [Make the menu bar yours](#make-the-menu-bar-yours))
 - One launcher: CPU, Memory and Disk rings at the top, every other utility listed below with its summary and a search, one consistent compact UI
 - **Safe process termination** shared by every utility that can kill something: re-check the target →
   verify the PID still owns the resource and is the same process (PID-reuse guard) → SIGTERM → verify
@@ -125,7 +156,7 @@ while one of them is on (a few cheap reads every 5 seconds, a process scan every
 `~/Library/Application Support/MacPeek`. Temperatures, fans and power are read through interfaces Apple does not document,
 read-only.
 
-**Remote management** (Settings → Remote management) is off by default. While it is off MacPeek does not listen, does not
+**Remote management** (Settings → Remote Management) is off by default. While it is off MacPeek does not listen, does not
 advertise itself and connects nowhere. To manage this Mac from MacPeek Remote, turn it on and choose **Add to my
 account…**: sign in to your MacPeek Remote account in the browser, then approve the Mac in MacPeek Remote on your main
 Mac. Only devices of that account can then connect, over end-to-end encrypted connections checked against the account

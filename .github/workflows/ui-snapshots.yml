@@ -1,0 +1,47 @@
+name: UI snapshots
+# Draws every Settings pane (light and dark) and the menu-bar styles to PNGs with a debug build, so changes to the
+# Settings window and the menu-bar item can be checked by eye. The images are uploaded as the run's artifact.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths:
+      - "Sources/MacPeek/**"
+      - "Sources/VitalsKit/MenuBar/**"
+      - ".github/workflows/ui-snapshots.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshots:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - uses: actions/cache@v6
+        with:
+          path: .build
+          key: spm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-
+      - name: Build (debug)
+        run: swift build --product MacPeek
+      - name: Menu-bar style tests
+        run: swift test --filter VitalsKitTests
+      - name: Draw snapshots
+        run: |
+          mkdir -p snapshots
+          .build/debug/MacPeek --settings-snapshots "$PWD/snapshots"
+          ls -la snapshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: settings-snapshots
+          path: snapshots
+          if-no-files-found: warn

@@ -105,7 +105,7 @@ public actor AgentConnection {
         switch (phase, message) {
         case (.awaitingHello, .hello(let hello)):
             guard await state.membership != nil else {
-                throw AgentRefusal("This Mac is not in a MacPeek Remote account. On this Mac, choose Add to my account in MacPeek ▸ Settings ▸ Remote management.")
+                throw AgentRefusal("This Mac is not in a MacPeek Remote account. On this Mac, choose Add to my account in MacPeek ▸ Settings ▸ Remote Management.")
             }
             var handshake = MacHandshake(identity: state.identity)
             let reply = try handshake.reply(to: hello)
@@ -193,8 +193,8 @@ public actor AgentConnection {
         }
         guard settings.tunnels.allows(port) else {
             let reason = settings.tunnels.isOn
-                ? "This Mac does not allow tunnels to port \(port). Its person can change that in MacPeek ▸ Settings ▸ Remote management."
-                : "Tunnels are turned off on this Mac. Its person can turn on Allow tunnels in MacPeek ▸ Settings ▸ Remote management."
+                ? "This Mac does not allow tunnels to port \(port). Its person can change that in MacPeek ▸ Settings ▸ Remote Management."
+                : "Tunnels are turned off on this Mac. Its person can turn on Allow tunnels in MacPeek ▸ Settings ▸ Remote Management."
             return try await refuse(RemoteError(.notPermitted, reason), port: port)
         }
         let socket: TunnelSocket

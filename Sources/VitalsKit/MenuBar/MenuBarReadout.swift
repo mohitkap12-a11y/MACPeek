@@ -30,13 +30,29 @@ public struct ReadoutItem: Equatable, Sendable {
     public let label: String?
     public let value: String
     public let level: ReadoutLevel
+    /// How full a meter for this reading is, 0...1, or nil when it has none (network) or has not been read yet.
+    public let fraction: Double?
 
-    public init(metric: MenuBarMetric, label: String?, value: String, level: ReadoutLevel = .normal) {
+    public init(metric: MenuBarMetric, label: String?, value: String, level: ReadoutLevel = .normal, fraction: Double? = nil) {
         self.metric = metric
         self.label = label
         self.value = value
         self.level = level
+        self.fraction = fraction.map { $0.isFinite ? min(max($0, 0), 1) : 0 }
     }
+
+    /// The label for the stacked layout, which needs one for every reading ("NET", "TEMP").
+    public var stackedLabel: String {
+        if let label { return label }
+        switch metric {
+        case .network: return "NET"
+        case .temperature: return "TEMP"
+        default: return metric.title.uppercased()
+        }
+    }
+
+    /// Whether this reading can show a meter: the percentages and temperature, not network rates.
+    public var hasMeter: Bool { metric != .network }
 }
 
 /// Turns the latest reading into the readout's items. Values keep a fixed width ("  7%", " 42%") so the menu bar does
@@ -47,7 +63,8 @@ public enum MenuBarReadout {
             switch metric {
             case .cpu:
                 let value = sample?.cpu
-                return ReadoutItem(metric: .cpu, label: "CPU", value: percent(value), level: level(value, warning: 0.7, critical: 0.9))
+                return ReadoutItem(metric: .cpu, label: "CPU", value: percent(value), level: level(value, warning: 0.7, critical: 0.9),
+                                   fraction: value)
             case .memory:
                 let level: ReadoutLevel
                 switch sample?.pressure {
@@ -55,7 +72,8 @@ public enum MenuBarReadout {
                 case .warning: level = .warning
                 default: level = .normal
                 }
-                return ReadoutItem(metric: .memory, label: "MEM", value: percent(sample?.memoryUsed), level: level)
+                return ReadoutItem(metric: .memory, label: "MEM", value: percent(sample?.memoryUsed), level: level,
+                                   fraction: sample?.memoryUsed)
             case .network:
                 guard let down = sample?.networkIn, let up = sample?.networkOut else {
                     return ReadoutItem(metric: .network, label: nil, value: "↓ –  ↑ –")
@@ -63,11 +81,13 @@ public enum MenuBarReadout {
                 return ReadoutItem(metric: .network, label: nil, value: "↓\(rate(down)) ↑\(rate(up))")
             case .gpu:
                 let value = sample?.gpu
-                return ReadoutItem(metric: .gpu, label: "GPU", value: percent(value), level: level(value, warning: 0.7, critical: 0.9))
+                return ReadoutItem(metric: .gpu, label: "GPU", value: percent(value), level: level(value, warning: 0.7, critical: 0.9),
+                                   fraction: value)
             case .temperature:
                 guard let celsius = sample?.temperature else { return ReadoutItem(metric: .temperature, label: nil, value: "–°") }
                 return ReadoutItem(metric: .temperature, label: nil, value: "\(Int(celsius.rounded()))°",
-                                   level: celsius >= 95 ? .critical : celsius >= 85 ? .warning : .normal)
+                                   level: celsius >= 95 ? .critical : celsius >= 85 ? .warning : .normal,
+                                   fraction: temperatureFraction(celsius))
             }
         }
     }
@@ -76,11 +96,11 @@ public enum MenuBarReadout {
     public static func widestItems(for metrics: [MenuBarMetric]) -> [ReadoutItem] {
         metrics.map { metric in
             switch metric {
-            case .cpu: return ReadoutItem(metric: .cpu, label: "CPU", value: "100%")
-            case .memory: return ReadoutItem(metric: .memory, label: "MEM", value: "100%")
+            case .cpu: return ReadoutItem(metric: .cpu, label: "CPU", value: "100%", fraction: 1)
+            case .memory: return ReadoutItem(metric: .memory, label: "MEM", value: "100%", fraction: 1)
             case .network: return ReadoutItem(metric: .network, label: nil, value: "↓999M ↑999M")
-            case .gpu: return ReadoutItem(metric: .gpu, label: "GPU", value: "100%")
-            case .temperature: return ReadoutItem(metric: .temperature, label: nil, value: "100°")
+            case .gpu: return ReadoutItem(metric: .gpu, label: "GPU", value: "100%", fraction: 1)
+            case .temperature: return ReadoutItem(metric: .temperature, label: nil, value: "100°", fraction: 1)
             }
         }
     }
@@ -113,6 +133,11 @@ public enum MenuBarReadout {
         if mega < 10 { return String(format: "%.1fM", mega) }
         if mega < 1000 { return "\(Int(mega.rounded()))M" }
         return String(format: "%.1fG", mega / 1024)
+    }
+
+    /// A temperature meter runs from 30 °C (empty) to 100 °C (full).
+    static func temperatureFraction(_ celsius: Double) -> Double {
+        min(max((celsius - 30) / 70, 0), 1)
     }
 
     static func level(_ value: Double?, warning: Double, critical: Double) -> ReadoutLevel {

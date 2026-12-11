@@ -82,7 +82,7 @@ struct LauncherView: View {
             HeaderButton(symbol: monitor.hasUnseenAlerts ? "bell.badge" : "bell",
                          label: monitor.hasUnseenAlerts ? "Alerts, new" : "Alerts",
                          tint: monitor.hasUnseenAlerts ? PeekTheme.red : nil) { router.go(.alerts) }
-            HeaderButton(symbol: "gearshape", label: "Settings") { router.go(.settings) }
+            HeaderButton(symbol: "gearshape", label: "Settings") { router.openSettings() }
         }
         .padding(.horizontal, 14)
         .padding(.top, 14)

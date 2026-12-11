@@ -11,17 +11,23 @@ struct UtilityManagerView: View {
             PeekHeader(title: "Utilities", subtitle: "Choose what appears in MacPeek", onBack: { router.back() })
             Divider()
             ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(Array(UtilityCatalog.all.enumerated()), id: \.element.id) { index, info in
-                        if index > 0 { Rectangle().fill(PeekTheme.hairline).frame(height: 1).padding(.leading, 58) }
-                        UtilityCard(info: info)
-                    }
-                }
-                .background(PeekTheme.card, in: RoundedRectangle(cornerRadius: 12))
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(PeekTheme.border))
-                .padding(12)
+                UtilityList().padding(12)
             }
         }
+    }
+}
+
+/// Every utility in one card, each with its switch: in the popover's Utilities screen and in Settings ▸ Utilities.
+struct UtilityList: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(UtilityCatalog.all.enumerated()), id: \.element.id) { index, info in
+                if index > 0 { Rectangle().fill(PeekTheme.hairline).frame(height: 1).padding(.leading, 58) }
+                UtilityCard(info: info)
+            }
+        }
+        .background(PeekTheme.card, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(PeekTheme.border))
     }
 }
 

@@ -3,6 +3,19 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+### Added
+- **A Settings window.** Settings now open in a window of their own (the launcher's gear, ⌘, or the icon's right-click
+  menu), with a sidebar of panes like System Settings: General, Menu Bar, Utilities, Alerts, History, Processes, Remote
+  Management, Updates and Privacy, and a search field that finds a pane by any setting in it. It follows MacPeek's theme
+  in light and dark, remembers its size and place, and every setting that was in the popover is there, Remote
+  Management's included. The popover no longer has a Settings screen; Alert settings and similar links open the window
+  on the right pane.
+- **Menu-bar customization** (Settings ▸ Menu Bar): presets, layout (label and value, value only, stacked), bar or ring
+  meters, separators and spacing, text size, typeface and weight, colour (monochrome, warnings only, by load, or a custom
+  colour), a choice of icons or none, and the readings in any order, with a live preview on a light and a dark menu bar.
+  The right-click menu has **Customize Menu Bar…**. The previous "Show MacPeek's icon too" switch carries over.
+- CI: a **UI snapshots** workflow draws every Settings pane in light and dark, and the menu-bar styles, to PNGs with a
+  debug build (`MacPeek --settings-snapshots <folder>`), for checking layout changes by eye.
 
 ## [0.6.0] - 2026-12-01
 ### Added

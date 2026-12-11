@@ -5,6 +5,9 @@ import AppKit
 enum MacPeekApp {
     @MainActor
     static func main() {
+        #if DEBUG
+        if SettingsSnapshots.runIfRequested() { return }
+        #endif
         let app = NSApplication.shared
         let lifecycle = AppLifecycle()
         app.delegate = lifecycle
