@@ -78,6 +78,8 @@ Download `MacPeek-x.y.z.dmg` from [Releases](../../releases/latest), drag **MacP
 launch it and look for the icon in the menu bar. Releases are Developer ID signed and notarized; verify the
 download against the published `SHA256SUMS`.
 
+Requires macOS 13 or later on a Mac with Apple silicon.
+
 ## Build from source
 Requires macOS 13+ and **full Xcode 15+** (Swift 5.9). The standalone *Command Line Tools* are not enough:
 SwiftUI's `@State` macro needs the `SwiftUIMacros` plugin that only Xcode ships. If you see
@@ -136,7 +138,7 @@ Remote management is on. The protocol is described in [docs/remote.md](docs/remo
 ## Roadmap
 Seventeen utilities are built (PortPeek, FileLockPeek, DisplayPeek, USBPeek, SleepPeek, MemoryPeek, CPUPeek, ProcessPeek, DiskPeek,
 EnvPeek, NetPeek, DNSPeek, SoundPeek, UpdatePeek, GPUPeek, ContainerPeek, ModelPeek); 0.5.0 adds alerts, the menu-bar readout, 24-hour history, sensors and helper grouping. Next are global search, accessibility and localization
-polish → signed releases.
+polish.
 
 ## MacPeek Remote
 MacPeek watches one Mac. **MacPeek Remote** is the companion console for all of them: a Mac app that shows every Mac you
@@ -165,7 +167,7 @@ Every account starts on **Free**: no card and no end date.
 | | **Free** | **Pro** | **Ultra** |
 |---|---|---|---|
 | Price | $0 | $6/month or $48/year | $12/month or $96/year |
-| Macs | 3 | 5 included, then $1/month each | 5 included, then $2/month each |
+| Macs | 3 | 7 included, then $1/month each | 7 included, then $2/month each |
 | Reach | Local network | Local network | Local network and from anywhere (relay) |
 | History in the console | Last 24 hours | 30 days | 30 days |
 | Alerts | In the app | In the app and notifications | In the app and notifications |
