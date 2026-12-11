@@ -138,7 +138,7 @@ struct MenuBarPreview: View {
     let sample: VitalsSample?
 
     var body: some View {
-        HStack(spacing: 10) {
+        VStack(spacing: 10) {
             strip(dark: false)
             strip(dark: true)
         }
@@ -155,13 +155,18 @@ struct MenuBarPreview: View {
         let foreground = dark ? Color.white : Color.black
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 10) {
-                Spacer(minLength: 0)
+                // Room for the "Light" / "Dark" tag on the left.
+                Spacer(minLength: 40)
                 Image(nsImage: output.image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: output.width, maxHeight: 22)
                     .padding(.horizontal, 5)
                     .frame(height: 22)
                     .background(foreground.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
                 Image(systemName: "wifi").font(.system(size: 12, weight: .semibold)).foregroundStyle(foreground.opacity(0.85))
                 Text("9:41").font(.system(size: 12.5, weight: .medium)).foregroundStyle(foreground.opacity(0.85))
+                    .fixedSize()
             }
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 30)
@@ -171,10 +176,12 @@ struct MenuBarPreview: View {
                 in: RoundedRectangle(cornerRadius: 7))
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(PeekTheme.border))
             .clipped()
-            Text(dark ? "Dark menu bar" : "Light menu bar")
-                .font(.system(size: 11))
-                .foregroundStyle(PeekTheme.muted)
-                .padding(.leading, 2)
+        }
+        .overlay(alignment: .leading) {
+            Text(dark ? "Dark" : "Light")
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(foreground.opacity(0.45))
+                .padding(.leading, 10)
         }
         .frame(maxWidth: .infinity)
     }

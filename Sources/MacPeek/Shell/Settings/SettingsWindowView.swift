@@ -110,7 +110,7 @@ private struct SidebarRow: View {
                     .frame(width: 24, height: 24)
                     .background(selected ? PeekTheme.accent : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
                     .accessibilityHidden(true)
-                Text(pane.title)
+                Text(pane.sidebarTitle)
                     .font(.system(size: 13, weight: selected ? .semibold : .regular))
                     .foregroundStyle(selected ? PeekTheme.pillText : Color.primary)
                     .lineLimit(1)
@@ -232,6 +232,7 @@ struct SettingsFootnote: View {
         Text(text)
             .font(.system(size: 11.5))
             .foregroundStyle(PeekTheme.muted)
+            .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

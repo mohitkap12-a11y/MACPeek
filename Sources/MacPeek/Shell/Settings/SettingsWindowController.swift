@@ -23,6 +23,9 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The shorter name in the sidebar, where a badge may sit beside it.
+    var sidebarTitle: String { self == .remote ? "Remote" : title }
+
     var subtitle: String {
         switch self {
         case .general: return "Appearance, login and how often MacPeek refreshes."
