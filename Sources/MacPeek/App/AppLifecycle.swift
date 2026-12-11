@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import SwiftUI
 import Combine
 import MacPeekCore
 import PortPeekKit
@@ -29,6 +30,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     private var remoteIntro: RemoteIntroController?
     private var monitor: VitalsMonitor?
     private var welcome: WelcomeController?
+    private var settingsWindow: SettingsWindowController?
     private var observers: Set<AnyCancellable> = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -153,6 +155,26 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         let menuBar = MenuBarController(router: router, registry: registry, settings: settings, updater: updater,
                                         remote: remote, remoteIntro: remoteIntro, monitor: monitor)
         self.menuBar = menuBar
+        let settingsWindow = SettingsWindowController(settings: settings) { controller in
+            AnyView(SettingsWindowView()
+                .environmentObject(controller)
+                .environmentObject(router)
+                .environmentObject(registry)
+                .environmentObject(settings)
+                .environmentObject(updater)
+                .environmentObject(remote)
+                .environmentObject(remoteIntro)
+                .environmentObject(monitor))
+        }
+        self.settingsWindow = settingsWindow
+        let openSettings: (SettingsPane) -> Void = { [weak menuBar, weak settingsWindow] pane in
+            menuBar?.dismiss()
+            settingsWindow?.open(pane)
+        }
+        router.onOpenSettings = openSettings
+        router.onShow = { [weak menuBar] route in menuBar?.show(route) }
+        menuBar.openSettings = openSettings
+        Self.openSettingsAction = openSettings
         monitor.notifier.onShow = { [weak menuBar] in menuBar?.show(.alerts) }
         monitor.start()
         remoteIntro.start()
@@ -180,8 +202,20 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editItem.submenu = edit
+        // ⌘, opens Settings and ⌘W closes the window in front, as in any Mac app.
+        let windowItem = NSMenuItem()
+        main.addItem(windowItem)
+        let window = NSMenu(title: "Window")
+        window.addItem(withTitle: "Settings…", action: #selector(AppLifecycle.openSettingsFromMenu(_:)), keyEquivalent: ",")
+        window.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowItem.submenu = window
         NSApp.mainMenu = main
     }
+
+    private static var openSettingsAction: ((SettingsPane) -> Void)?
+
+    @objc func openSettingsFromMenu(_ sender: Any?) { Self.openSettingsAction?(.general) }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 

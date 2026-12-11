@@ -1,7 +1,7 @@
 #if os(macOS)
 import SwiftUI
 
-/// The popover content: a router over the launcher, utility screens, manager, settings and about.
+/// The popover content: a router over the launcher, utility screens, manager and about. Settings has its own window.
 struct MainPopoverView: View {
     @EnvironmentObject private var router: UtilityRouter
     @EnvironmentObject private var settings: AppSettings
@@ -12,8 +12,6 @@ struct MainPopoverView: View {
             case .launcher: LauncherView()
             case .utility(let id): UtilityContainerView(id: id)
             case .manage: UtilityManagerView()
-            case .settings: SettingsView()
-            case .remote: RemoteManagementView()
             case .about: AboutView()
             case .support: SupportView()
             case .alerts: AlertsView()

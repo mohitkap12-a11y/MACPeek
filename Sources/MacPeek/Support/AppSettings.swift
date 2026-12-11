@@ -49,8 +49,10 @@ final class AppSettings: ObservableObject {
     @Published var menuBarMetrics: [MenuBarMetric] {
         didSet { defaults.set(menuBarMetrics.map(\.rawValue), forKey: "menuBar.metrics") }
     }
-    /// With a readout, whether MacPeek's magnifier icon stays in front of it.
-    @Published var menuBarShowsIcon: Bool { didSet { defaults.set(menuBarShowsIcon, forKey: "menuBar.showsIcon") } }
+    /// How the menu-bar item looks: layout, meters, colours, type, separators, spacing and icon.
+    @Published var menuBarStyle: MenuBarStyle {
+        didSet { defaults.set(try? JSONEncoder().encode(menuBarStyle), forKey: "menuBar.style") }
+    }
     /// Process lists group an app's helper processes (browser tabs, Electron helpers) under the app.
     @Published var groupAppHelpers: Bool { didSet { defaults.set(groupAppHelpers, forKey: "groupAppHelpers") } }
     @Published private(set) var launchAtLogin: Bool
@@ -69,10 +71,34 @@ final class AppSettings: ObservableObject {
         alertSettings = defaults.data(forKey: "alerts.settings").flatMap { try? JSONDecoder().decode(AlertSettings.self, from: $0) } ?? .default
         historyEnabled = defaults.object(forKey: "history.enabled") as? Bool ?? true
         menuBarMetrics = (defaults.stringArray(forKey: "menuBar.metrics") ?? []).compactMap(MenuBarMetric.init(rawValue:))
-        menuBarShowsIcon = defaults.object(forKey: "menuBar.showsIcon") as? Bool ?? true
+        if let saved = defaults.data(forKey: "menuBar.style").flatMap({ try? JSONDecoder().decode(MenuBarStyle.self, from: $0) }) {
+            menuBarStyle = saved
+        } else {
+            // Before styles there was one switch, "Show MacPeek's icon too".
+            var style = MenuBarStyle.default
+            if defaults.object(forKey: "menuBar.showsIcon") as? Bool == false { style.icon = .hidden }
+            menuBarStyle = style
+        }
         groupAppHelpers = defaults.object(forKey: "groupAppHelpers") as? Bool ?? true
         launchAtLogin = SMAppService.mainApp.status == .enabled
         NSApp.appearance = appearance.nsAppearance
+    }
+
+    /// Turns one reading on or off. New readings go at the end; the person can reorder them.
+    func setMenuBarMetric(_ metric: MenuBarMetric, on: Bool) {
+        if on {
+            if !menuBarMetrics.contains(metric) { menuBarMetrics.append(metric) }
+        } else {
+            menuBarMetrics.removeAll { $0 == metric }
+        }
+    }
+
+    /// Moves a shown reading one place left (-1) or right (+1).
+    func moveMenuBarMetric(_ metric: MenuBarMetric, by offset: Int) {
+        guard let index = menuBarMetrics.firstIndex(of: metric) else { return }
+        let target = index + offset
+        guard menuBarMetrics.indices.contains(target) else { return }
+        menuBarMetrics.swapAt(index, target)
     }
 
     /// Never alert about this app again (from an alert's "Don't alert about this app").

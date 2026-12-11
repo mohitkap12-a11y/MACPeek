@@ -24,7 +24,7 @@ struct AlertsView: View {
             } else if monitor.recentAlerts.isEmpty {
                 EmptyState(symbol: "checkmark.circle", title: "Nothing to report",
                            message: "MacPeek watches for processes stuck at high CPU, memory that keeps growing, memory pressure, swap, sustained network traffic and heat, and tells you here and in Notification Center.",
-                           actionTitle: "Alert settings", action: { router.go(.settings) })
+                           actionTitle: "Alert settings", action: { router.openSettings(.alerts) })
             } else {
                 ScrollView {
                     VStack(spacing: 8) {
@@ -35,7 +35,7 @@ struct AlertsView: View {
             }
             Divider()
             HStack {
-                Button("Alert settings…") { router.go(.settings) }
+                Button("Alert settings…") { router.openSettings(.alerts) }
                 Spacer()
                 Text("Checked on this Mac only").foregroundStyle(PeekTheme.muted)
             }

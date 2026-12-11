@@ -52,6 +52,18 @@ final class RemoteManagementController: ObservableObject {
         if isEnabled { start() }
     }
 
+    /// One line on what Remote management is doing now, for Settings.
+    var statusText: String {
+        guard isEnabled else { return "Off" }
+        switch listenerStatus {
+        case .listening:
+            return relayStatus == .connected ? "On · local network and anywhere" : "On · listening on the local network"
+        case .starting: return "Starting…"
+        case .failed(let message): return "Not listening: \(message)"
+        case .stopped: return "On"
+        }
+    }
+
     var settings: RemoteSettings {
         RemoteSettings(isEnabled: isEnabled, allowActions: allowActions, allowFromAnywhere: allowFromAnywhere, tunnels: tunnels,
                        allowInstalls: allowInstalls)
