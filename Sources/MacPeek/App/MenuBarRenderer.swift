@@ -8,7 +8,6 @@ import VitalsKit
 /// the popover under it) does not move as digits change. When everything is drawn in the menu bar's own colour the
 /// image is a template, which macOS tints for light and dark menu bars and for the highlighted state; otherwise its
 /// colours are resolved for `appearance` and the image is drawn again when the menu bar's appearance changes.
-@MainActor
 enum MenuBarRenderer {
     struct Output {
         let image: NSImage
@@ -17,6 +16,7 @@ enum MenuBarRenderer {
     }
 
     /// The readings drawn, or none for the icon alone.
+    @MainActor
     static func render(items: [ReadoutItem], widest: [ReadoutItem], style: MenuBarStyle, remote: Bool,
                        appearance: NSAppearance?, height: CGFloat = NSStatusBar.system.thickness,
                        allowTemplate: Bool = true) -> Output {

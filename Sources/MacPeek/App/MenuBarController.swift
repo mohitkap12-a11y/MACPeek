@@ -238,7 +238,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     }
 
     /// The magnifier drawn into an 18 × 18 point frame, for the template icon and the styled readout.
-    static func drawMagnifier(in frame: NSRect, color: NSColor, remote: Bool) {
+    nonisolated static func drawMagnifier(in frame: NSRect, color: NSColor, remote: Bool) {
         let x = frame.minX, y = frame.minY
         color.setStroke()
         color.setFill()

@@ -54,17 +54,14 @@ struct MenuBarSettingsPane: View {
                     ForEach(MenuBarStyle.Meter.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 360, alignment: .trailing)
                 Picker("Separator", selection: style.separator) {
                     ForEach(MenuBarStyle.Separator.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 360, alignment: .trailing)
                 Picker("Spacing", selection: style.spacing) {
                     ForEach(MenuBarStyle.Spacing.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 360, alignment: .trailing)
             } header: {
                 Text("Layout")
             } footer: {
@@ -76,7 +73,6 @@ struct MenuBarSettingsPane: View {
                     ForEach(MenuBarStyle.TextSize.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 360, alignment: .trailing)
                 Picker("Typeface", selection: style.typeface) {
                     ForEach(MenuBarStyle.Typeface.allCases) { Text($0.title).tag($0) }
                 }
@@ -84,7 +80,6 @@ struct MenuBarSettingsPane: View {
                     ForEach(MenuBarStyle.Weight.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 360, alignment: .trailing)
             } header: {
                 Text("Text")
             }

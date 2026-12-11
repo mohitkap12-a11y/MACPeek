@@ -15,7 +15,6 @@ struct GeneralSettingsPane: View {
                     ForEach(AppearanceMode.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 320, alignment: .trailing)
             } header: {
                 Text("Appearance")
             } footer: {
