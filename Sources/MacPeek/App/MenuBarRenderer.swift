@@ -51,7 +51,7 @@ enum MenuBarRenderer {
         let isDark: Bool
 
         init(appearance: NSAppearance?, template: Bool, style: MenuBarStyle, accent: ThemeAccent) {
-            let tint = style.tint
+            let tintChoice = style.tint
             isDark = appearance?.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             if template {
                 primary = .black
@@ -66,7 +66,7 @@ enum MenuBarRenderer {
             }
             var resolved: [NSColor] = []
             let resolve = {
-                resolved = [NSColor.labelColor, NSColor.secondaryLabelColor, NSColor.tertiaryLabelColor, Self.color(for: tint),
+                resolved = [NSColor.labelColor, NSColor.secondaryLabelColor, NSColor.tertiaryLabelColor, Self.color(for: tintChoice),
                             NSColor.systemGreen, NSColor.systemOrange, NSColor.systemRed]
                     .map { $0.usingColorSpace(.sRGB) ?? $0 }
             }

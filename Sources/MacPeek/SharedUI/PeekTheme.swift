@@ -6,10 +6,10 @@ import AppKit
 /// in Settings ▸ Appearance. Each colour captures the current theme when it is read; `peekThemed` builds the views again
 /// when the theme changes.
 enum PeekTheme {
-    private static var config: ThemeConfig { ThemeRuntime.shared.current }
+    private static var current: ThemeConfig { ThemeRuntime.shared.current }
 
     private static func neutral(_ key: KeyPath<ThemePalette, UInt32>, alpha: (ThemePalette) -> Double = { _ in 1 }) -> Color {
-        let config = config
+        let config = current
         let light = config.lightPalette, dark = config.darkPalette
         return Color(light: light[keyPath: key], dark: dark[keyPath: key], lightAlpha: alpha(light), darkAlpha: alpha(dark))
     }
@@ -17,7 +17,7 @@ enum PeekTheme {
     /// Cards let the backdrop show through a little in the glass themes as transparency rises.
     private static func cardAlpha(_ palette: ThemePalette) -> Double {
         guard palette.glassCards else { return 1 }
-        return 1 - 0.45 * min(max(config.transparency, 0), 1)
+        return 1 - 0.45 * min(max(current.transparency, 0), 1)
     }
 
     static var ground: Color { neutral(\.ground) }
@@ -34,29 +34,29 @@ enum PeekTheme {
 
     /// The accent: buttons, selections, charts.
     static var accent: Color {
-        let accent = config.accent
+        let accent = current.accent
         return Color(light: accent.light, dark: accent.dark)
     }
     /// The accent's second colour (Aurora's gradients); the accent itself otherwise.
     static var accentSecond: Color {
-        let accent = config.accent
+        let accent = current.accent
         return Color(light: accent.second ?? accent.light, dark: accent.second ?? accent.dark)
     }
     /// Text and symbols drawn on the accent.
     static var onAccent: Color {
-        let accent = config.accent
+        let accent = current.accent
         return Color(light: accent.light.luminance > 0.5 ? 0x16161A : 0xFFFFFF, dark: accent.dark.luminance > 0.5 ? 0x16161A : 0xFFFFFF)
     }
     /// A soft accent background for selected rows and pills.
     static var pillBackground: Color {
-        let config = config, accent = config.accent
+        let config = current, accent = config.accent
         let light = accent.tile ?? accent.light.mixed(with: config.lightPalette.card, 0.86)
         let dark = accent.dark.mixed(with: config.darkPalette.card, 0.78)
         return Color(light: light, dark: dark)
     }
     /// Accent-coloured text on `pillBackground`.
     static var pillText: Color {
-        let accent = config.accent
+        let accent = current.accent
         let light = accent.light.luminance > 0.3 ? accent.light.mixed(with: 0x000000, 0.35) : accent.light
         let dark = accent.dark.luminance < 0.35 ? accent.dark.mixed(with: 0xFFFFFF, 0.45) : accent.dark.mixed(with: 0xFFFFFF, 0.25)
         return Color(light: light, dark: dark)
@@ -69,7 +69,7 @@ enum PeekTheme {
     static var teal: Color { Color(light: 0x1F8A83, dark: 0x4CB5AE) }
 
     private static func status(_ key: KeyPath<StatusColors, (light: UInt32, dark: UInt32)>) -> Color {
-        let pair = config.status[keyPath: key]
+        let pair = current.status[keyPath: key]
         return Color(light: pair.light, dark: pair.dark)
     }
 }

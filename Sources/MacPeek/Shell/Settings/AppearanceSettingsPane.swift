@@ -70,12 +70,12 @@ struct AppearanceSettingsPane: View {
                 HStack(spacing: 8) {
                     Text("Solid").font(.system(size: 11)).foregroundStyle(PeekTheme.muted)
                     Slider(value: Binding(get: { transparency ?? settings.transparency }, set: { transparency = $0 }),
-                           in: 0...1) { editing in
+                           in: 0...1, onEditingChanged: { editing in
                         if !editing, let value = transparency {
                             settings.transparency = (value * 20).rounded() / 20
                             transparency = nil
                         }
-                    }
+                    })
                     .labelsHidden()
                     .frame(width: 150)
                     .accessibilityLabel("Transparency")
