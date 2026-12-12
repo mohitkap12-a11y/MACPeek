@@ -83,7 +83,7 @@ struct RemoteIntroView: View {
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .background(PeekTheme.ground)
-        .preferredColorScheme(settings.appearance.colorScheme)
+        .preferredColorScheme(settings.resolvedAppearance.colorScheme)
         // The pictures move on by themselves, but not while the pointer rests on them.
         .onReceive(advance) { _ in if !hovering { go(to: index + 1) } }
     }

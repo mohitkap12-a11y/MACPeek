@@ -44,7 +44,6 @@ struct AlertsView: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
         }
-        .background(PeekTheme.ground)
         .onAppear { monitor.markAlertsSeen() }
     }
 }

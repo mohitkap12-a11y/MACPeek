@@ -2,37 +2,86 @@
 import SwiftUI
 import AppKit
 
-/// MacPeek's colours, one value for light and one for dark appearance. The popover follows the appearance chosen in
-/// Settings or with the launcher's sun/moon button.
+/// MacPeek's colours, one value for light and one for dark appearance, from the theme, accent and status colours chosen
+/// in Settings ▸ Appearance. Each colour captures the current theme when it is read; `peekThemed` builds the views again
+/// when the theme changes.
 enum PeekTheme {
-    static let ground = Color(light: 0xF7F7F8, dark: 0x0E0E10)
-    static let card = Color(light: 0xFFFFFF, dark: 0x17171A)
-    static let border = Color(light: 0xE3E3E8, dark: 0x2A2A2F)
-    static let hairline = Color(light: 0xECECF0, dark: 0x202024)
-    static let track = Color(light: 0xEBEBEF, dark: 0x2C2C31)
-    /// Secondary text with at least 4.5:1 contrast on `card` and `ground` in both appearances.
-    static let muted = Color(light: 0x5F5F68, dark: 0xA1A1AA)
+    private static var current: ThemeConfig { ThemeRuntime.shared.current }
 
-    static let accent = Color(light: 0x4F5BD5, dark: 0x8EA0FF)
-    static let amber = Color(light: 0xA3611F, dark: 0xE3AC43)
-    static let red = Color(light: 0xD4483A, dark: 0xFF7A6B)
-    static let green = Color(light: 0x1F8A55, dark: 0x4FC28A)
-    static let teal = Color(light: 0x1F8A83, dark: 0x4CB5AE)
-    static let freeSegment = Color(light: 0xD6D6DC, dark: 0x3A3A41)
-    static let pillBackground = Color(light: 0xECEBFD, dark: 0x262145)
-    static let pillText = Color(light: 0x4A3FC4, dark: 0xB3A8FF)
-    static let noteBackground = Color(light: 0xFDF6E7, dark: 0x221C10)
-    static let noteBorder = Color(light: 0xF0DCB0, dark: 0x4A3A17)
-    static let warningText = Color(light: 0x8A5410, dark: 0xF0BD5C)
+    private static func neutral(_ key: KeyPath<ThemePalette, UInt32>, alpha: (ThemePalette) -> Double = { _ in 1 }) -> Color {
+        let config = current
+        let light = config.lightPalette, dark = config.darkPalette
+        return Color(light: light[keyPath: key], dark: dark[keyPath: key], lightAlpha: alpha(light), darkAlpha: alpha(dark))
+    }
+
+    /// Cards let the backdrop show through a little in the glass themes as transparency rises.
+    private static func cardAlpha(_ palette: ThemePalette) -> Double {
+        guard palette.glassCards else { return 1 }
+        return 1 - 0.45 * min(max(current.transparency, 0), 1)
+    }
+
+    static var ground: Color { neutral(\.ground) }
+    static var card: Color { neutral(\.card, alpha: cardAlpha) }
+    static var border: Color { neutral(\.border) }
+    static var hairline: Color { neutral(\.hairline) }
+    static var track: Color { neutral(\.track) }
+    /// Secondary text with at least 4.5:1 contrast on `card` and `ground` in both appearances.
+    static var muted: Color { neutral(\.muted) }
+    static var freeSegment: Color { neutral(\.freeSegment) }
+    static var noteBackground: Color { neutral(\.noteBackground) }
+    static var noteBorder: Color { neutral(\.noteBorder) }
+    static var warningText: Color { neutral(\.warningText) }
+
+    /// The accent: buttons, selections, charts.
+    static var accent: Color {
+        let accent = current.accent
+        return Color(light: accent.light, dark: accent.dark)
+    }
+    /// The accent's second colour (Aurora's gradients); the accent itself otherwise.
+    static var accentSecond: Color {
+        let accent = current.accent
+        return Color(light: accent.second ?? accent.light, dark: accent.second ?? accent.dark)
+    }
+    /// Text and symbols drawn on the accent.
+    static var onAccent: Color {
+        let accent = current.accent
+        return Color(light: accent.light.luminance > 0.5 ? 0x16161A : 0xFFFFFF, dark: accent.dark.luminance > 0.5 ? 0x16161A : 0xFFFFFF)
+    }
+    /// A soft accent background for selected rows and pills.
+    static var pillBackground: Color {
+        let config = current, accent = config.accent
+        let light = accent.tile ?? accent.light.mixed(with: config.lightPalette.card, 0.86)
+        let dark = accent.dark.mixed(with: config.darkPalette.card, 0.78)
+        return Color(light: light, dark: dark)
+    }
+    /// Accent-coloured text on `pillBackground`.
+    static var pillText: Color {
+        let accent = current.accent
+        let light = accent.light.luminance > 0.3 ? accent.light.mixed(with: 0x000000, 0.35) : accent.light
+        let dark = accent.dark.luminance < 0.35 ? accent.dark.mixed(with: 0xFFFFFF, 0.45) : accent.dark.mixed(with: 0xFFFFFF, 0.25)
+        return Color(light: light, dark: dark)
+    }
+
+    static var green: Color { status(\.calm) }
+    static var amber: Color { status(\.busy) }
+    static var red: Color { status(\.critical) }
+    static var info: Color { status(\.info) }
+    static var teal: Color { Color(light: 0x1F8A83, dark: 0x4CB5AE) }
+
+    private static func status(_ key: KeyPath<StatusColors, (light: UInt32, dark: UInt32)>) -> Color {
+        let pair = current.status[keyPath: key]
+        return Color(light: pair.light, dark: pair.dark)
+    }
 }
 
 extension Color {
     /// A colour that resolves to `light` or `dark` with the view's appearance. Values are 0xRRGGBB.
-    init(light: UInt32, dark: UInt32) {
+    init(light: UInt32, dark: UInt32, lightAlpha: Double = 1, darkAlpha: Double = 1) {
         self.init(nsColor: NSColor(name: nil) { appearance in
-            let hex = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            let isDark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let hex = isDark ? dark : light
             return NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: CGFloat(isDark ? darkAlpha : lightAlpha))
         })
     }
 }
@@ -40,7 +89,17 @@ extension Color {
 extension View {
     /// The card style of the launcher and the CPU, Memory and Disk screens.
     func themedCard(radius: CGFloat = 12, padding: CGFloat = 12) -> some View {
-        self.padding(padding)
+        modifier(ThemedCard(radius: radius, padding: padding))
+    }
+}
+
+private struct ThemedCard: ViewModifier {
+    let radius: CGFloat
+    let padding: CGFloat
+    @Environment(\.peekDensity) private var density
+
+    func body(content: Content) -> some View {
+        content.padding(padding * density.scale)
             .background(PeekTheme.card, in: RoundedRectangle(cornerRadius: radius))
             .overlay(RoundedRectangle(cornerRadius: radius).strokeBorder(PeekTheme.border))
     }

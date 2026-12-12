@@ -11,7 +11,6 @@ struct MemoryPeekView: View {
         VStack(spacing: 0) {
             content
         }
-        .background(PeekTheme.ground)
     }
 
     @ViewBuilder private var content: some View {
@@ -46,11 +45,11 @@ struct MemoryPeekView: View {
 
 /// Memory colours, shared by the ring, the bar and the legend.
 private enum MemoryColors {
-    static let app = PeekTheme.accent
-    static let wired = PeekTheme.amber
-    static let compressed = PeekTheme.red
-    static let cached = PeekTheme.teal
-    static let free = PeekTheme.freeSegment
+    static var app: Color { PeekTheme.accent }
+    static var wired: Color { PeekTheme.amber }
+    static var compressed: Color { PeekTheme.red }
+    static var cached: Color { PeekTheme.teal }
+    static var free: Color { PeekTheme.freeSegment }
 }
 
 private struct GaugesRow: View {

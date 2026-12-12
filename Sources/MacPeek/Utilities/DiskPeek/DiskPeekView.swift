@@ -19,7 +19,6 @@ struct DiskPeekView: View {
             }
             .frame(maxHeight: .infinity)
         }
-        .background(PeekTheme.ground)
     }
 }
 

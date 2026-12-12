@@ -13,6 +13,10 @@ struct MenuBarSettingsPane: View {
     /// colours show).
     static let sample = VitalsSample(time: Date(timeIntervalSince1970: 0), cpu: 0.42, memoryUsed: 0.63,
                                      networkIn: 1.2 * 1024 * 1024, networkOut: 86 * 1024, gpu: 0.78, temperature: 61)
+    /// A minute of CPU use for the trend line in previews.
+    static let sampleTrend: [Double] = [0.22, 0.30, 0.26, 0.45, 0.33, 0.52, 0.38, 0.41, 0.36, 0.48, 0.40, 0.42]
+
+    private var trend: [Double] { monitor.cpuTrend.count > 1 ? monitor.cpuTrend : Self.sampleTrend }
 
     private var style: Binding<MenuBarStyle> { $settings.menuBarStyle }
 
@@ -20,12 +24,26 @@ struct MenuBarSettingsPane: View {
         Form {
             Section {
                 MenuBarPreview(metrics: settings.menuBarMetrics, style: settings.menuBarStyle,
-                               sample: settings.menuBarMetrics.isEmpty ? nil : (monitor.latest ?? Self.sample))
+                               sample: settings.menuBarMetrics.isEmpty ? nil : (monitor.latest ?? Self.sample), trend: trend)
                     .padding(.vertical, 4)
             } footer: {
                 SettingsFootnote(settings.menuBarMetrics.isEmpty
                                  ? "Only MacPeek's icon is shown. Turn on readings below to see them next to it."
                                  : "Updates every \(Int(min(settings.refreshInterval, VitalsMonitor.tickSeconds))) seconds. If the item disappears, macOS hid it because the menu bar is full.")
+            }
+
+            Section {
+                Picker("Look", selection: style.look) {
+                    ForEach(MenuBarStyle.Look.allCases) { Text($0.title).tag($0) }
+                }
+                Toggle("Follow the app’s accent colour", isOn: style.followsAppAccent)
+                if settings.menuBarStyle.look.drawsTrend {
+                    Toggle("CPU trend line", isOn: style.trendLine)
+                }
+            } header: {
+                Text("Look")
+            } footer: {
+                SettingsFootnote(settings.menuBarStyle.look.detail + (settings.menuBarStyle.look.usesFineOptions ? "" : " Layout and colour options below apply to Native, Accent, Glow and Traffic."))
             }
 
             Section {
@@ -46,6 +64,7 @@ struct MenuBarSettingsPane: View {
                 SettingsFootnote("Readings appear in the menu bar from left to right in this order, the first one leftmost. Use the arrows to move one.")
             }
 
+            if settings.menuBarStyle.look.usesFineOptions {
             Section {
                 Picker("Layout", selection: style.layout) {
                     ForEach(MenuBarStyle.Layout.allCases) { Text($0.title).tag($0) }
@@ -67,6 +86,7 @@ struct MenuBarSettingsPane: View {
             } footer: {
                 SettingsFootnote("Meters show CPU, memory, GPU and temperature at a glance. Network shows its rates only.")
             }
+            }
 
             Section {
                 Picker("Size", selection: style.textSize) {
@@ -84,11 +104,14 @@ struct MenuBarSettingsPane: View {
                 Text("Text")
             }
 
+            if settings.menuBarStyle.look == .native || showsTint {
             Section {
-                Picker("Colour", selection: style.colorMode) {
-                    ForEach(MenuBarStyle.ColorMode.allCases) { Text($0.title).tag($0) }
+                if settings.menuBarStyle.look == .native {
+                    Picker("Colour", selection: style.colorMode) {
+                        ForEach(MenuBarStyle.ColorMode.allCases) { Text($0.title).tag($0) }
+                    }
                 }
-                if settings.menuBarStyle.colorMode == .accent {
+                if showsTint {
                     LabeledContent("Custom colour") {
                         TintSwatches(selection: style.tint)
                     }
@@ -96,7 +119,9 @@ struct MenuBarSettingsPane: View {
             } header: {
                 Text("Colour")
             } footer: {
-                SettingsFootnote(settings.menuBarStyle.colorMode.detail + " Values turn orange from 70% and red from 90% (85 °C and 95 °C for temperature).")
+                SettingsFootnote((settings.menuBarStyle.look == .native ? settings.menuBarStyle.colorMode.detail + " " : "")
+                                 + "Values turn orange from 70% and red from 90% (85 °C and 95 °C for temperature).")
+            }
             }
 
             Section {
@@ -123,6 +148,17 @@ struct MenuBarSettingsPane: View {
         .settingsForm()
     }
 
+    /// The menu bar's own colour, used when it does not follow the app's accent.
+    private var showsTint: Bool {
+        let style = settings.menuBarStyle
+        guard !style.followsAppAccent else { return false }
+        switch style.look {
+        case .native: return style.colorMode == .accent
+        case .accent, .glow, .terminal: return true
+        case .capsule, .traffic, .quiet: return false
+        }
+    }
+
     /// Shown readings first, in their menu-bar order, then the others.
     private var orderedMetrics: [MenuBarMetric] {
         settings.menuBarMetrics + MenuBarMetric.allCases.filter { !settings.menuBarMetrics.contains($0) }
@@ -136,6 +172,7 @@ struct MenuBarPreview: View {
     let metrics: [MenuBarMetric]
     let style: MenuBarStyle
     let sample: VitalsSample?
+    var trend: [Double] = []
 
     var body: some View {
         VStack(spacing: 10) {
@@ -151,7 +188,7 @@ struct MenuBarPreview: View {
     private func strip(dark: Bool) -> some View {
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         let output = MenuBarRenderer.render(items: items, widest: MenuBarReadout.widestItems(for: metrics), style: style,
-                                            remote: false, appearance: appearance, height: 22, allowTemplate: false)
+                                            remote: false, appearance: appearance, height: 22, allowTemplate: false, trend: trend)
         let foreground = dark ? Color.white : Color.black
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 10) {
@@ -189,6 +226,15 @@ struct MenuBarPreview: View {
 
 // MARK: - Presets
 
+private extension MenuBarStyle {
+    /// Presets leave "follow the app's accent" as it is, so they are matched without it.
+    var withDefaultAccentFollowing: MenuBarStyle {
+        var style = self
+        style.followsAppAccent = MenuBarStyle.default.followsAppAccent
+        return style
+    }
+}
+
 private struct PresetGallery: View {
     let metrics: [MenuBarMetric]
     @Binding var style: MenuBarStyle
@@ -197,8 +243,12 @@ private struct PresetGallery: View {
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 128), spacing: 8)], spacing: 8) {
             ForEach(MenuBarPreset.allCases) { preset in
-                let selected = MenuBarPreset.matching(style) == preset
-                Button { style = preset.style } label: {
+                let selected = MenuBarPreset.matching(style.withDefaultAccentFollowing) == preset
+                Button {
+                    var chosen = preset.style
+                    chosen.followsAppAccent = style.followsAppAccent
+                    style = chosen
+                } label: {
                     VStack(spacing: 6) {
                         thumbnail(preset.style)
                         Text(preset.title)
@@ -223,7 +273,8 @@ private struct PresetGallery: View {
         let dark = colorScheme == .dark
         let items = MenuBarReadout.items(for: metrics, sample: MenuBarSettingsPane.sample)
         let output = MenuBarRenderer.render(items: items, widest: MenuBarReadout.widestItems(for: metrics), style: style, remote: false,
-                                            appearance: NSAppearance(named: dark ? .darkAqua : .aqua), height: 22, allowTemplate: false)
+                                            appearance: NSAppearance(named: dark ? .darkAqua : .aqua), height: 22, allowTemplate: false,
+                                            trend: MenuBarSettingsPane.sampleTrend)
         return Image(nsImage: output.image)
             .resizable()
             .aspectRatio(contentMode: .fit)

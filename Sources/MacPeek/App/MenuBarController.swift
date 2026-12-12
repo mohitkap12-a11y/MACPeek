@@ -51,8 +51,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         popover.contentViewController = NSHostingController(rootView: makeContent())
 
         // The popover window does not reliably follow NSApp.appearance, so apply the chosen theme to it directly.
-        popover.appearance = settings.appearance.nsAppearance
-        settings.$appearance.sink { [weak self] mode in
+        popover.appearance = settings.resolvedAppearance.nsAppearance
+        settings.resolvedAppearancePublisher.sink { [weak self] mode in
             self?.popover.appearance = mode.nsAppearance
             self?.window?.appearance = mode.nsAppearance
         }
@@ -94,7 +94,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         } else {
             let items = MenuBarReadout.items(for: metrics, sample: monitor.latest)
             let output = MenuBarRenderer.render(items: items, widest: MenuBarReadout.widestItems(for: metrics), style: style,
-                                                remote: enabled, appearance: button.effectiveAppearance)
+                                                remote: enabled, appearance: button.effectiveAppearance, trend: monitor.cpuTrend)
             // Fixed width, sized for the widest possible readout, so the item (and the popover under it) never moves.
             statusItem.length = metrics.isEmpty ? NSStatusItem.squareLength : output.width + 10
             button.image = output.image
@@ -164,7 +164,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         window.title = "MacPeek"
         window.isReleasedWhenClosed = false
         window.contentViewController = NSHostingController(rootView: makeContent())
-        window.appearance = settings.appearance.nsAppearance
+        window.appearance = settings.resolvedAppearance.nsAppearance
         window.delegate = self
         window.center()
         self.window = window

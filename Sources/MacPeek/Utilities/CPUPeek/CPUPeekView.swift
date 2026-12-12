@@ -12,7 +12,6 @@ struct CPUPeekView: View {
         VStack(spacing: 0) {
             content
         }
-        .background(PeekTheme.ground)
     }
 
     @ViewBuilder private var content: some View {

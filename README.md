@@ -29,15 +29,50 @@ inspecting and understanding the things macOS makes unnecessarily difficult to s
 ### Settings window
 
 Settings open in a window of their own (the launcher's gear, ⌘, or **Settings…** in the icon's right-click menu), with a
-sidebar like System Settings and a search field that finds a pane by any setting in it: General, Menu Bar, Utilities,
-Alerts, History, Processes, Remote Management, Updates and Privacy. It follows MacPeek's theme in light and dark.
+sidebar like System Settings and a search field that finds a pane by any setting in it: General, Appearance, Menu Bar,
+Utilities, Alerts, History, Processes, Remote Management, Updates and Privacy. It follows the theme you choose.
+
+### Themes and accents
+
+Settings ▸ Appearance picks one of four themes, each with its own accents, and every change applies live:
+
+| Theme | Feel | Accents |
+|---|---|---|
+| **Liquid Glass** (default) | Light and translucent; a dark variant at night | Blue, Indigo, Teal, Green, Orange, Pink, Multicolour |
+| **Bento** | Warm paper with two-tone tile colours | Sky, Peach, Mint, Butter, Rose, Sage, Ink |
+| **Aurora** | Dark glass with gradient accents | Pink→Cyan, Violet→Blue, Sunrise, Lagoon, Ember, Ice |
+| **Graphite** | Solid, dense and dark, for pros | Teal, Amber, Lime, Sky, Coral, Mono |
+
+Any accent can be swapped for your own with **Custom…**. Also on the page: **Mode** (Auto, Light, Dark), **In Dark mode
+use** (the theme's own dark variant, Aurora or Graphite), **Transparency** from solid to clear, **Density** (compact,
+regular, roomy) and **colour-blind-safe status colours**, which draw calm, busy, critical and info in the Okabe–Ito
+palette.
+
+<img src="docs/screenshots/settings-appearance-light.png" width="780" alt="Settings ▸ Appearance in Liquid Glass: four theme cards, accent swatches with Custom…, Mode, In Dark mode use, Transparency, Density, colour-blind-safe status, and the menu-bar look with a live preview">
+
+<img src="docs/screenshots/settings-appearance-aurora.png" width="780" alt="The same page in the Aurora theme: dark glass with a pink-to-cyan accent">
 
 <img src="docs/screenshots/settings-window-dark.png" width="780" alt="MacPeek's Settings window in dark mode, on the Menu Bar pane: a live preview of the menu-bar item on a light and a dark menu bar, presets, and the readings with switches and arrows to reorder them">
 
 ### Make the menu bar yours
 
 Settings ▸ Menu Bar puts CPU, memory, network, GPU and temperature next to MacPeek's icon, in the order you choose, and
-styles them the way you like, with a live preview on a light and a dark menu bar:
+styles them the way you like, with a live preview on a light and a dark menu bar. Start from a **look**:
+
+| Look | What it does |
+|---|---|
+| **Native** | Tints with the menu bar, like Apple's own icons (all the options below apply) |
+| **Accent** | Numbers in the menu bar's colour; trend line, meters and network in your accent |
+| **Capsule** | Each reading in its own soft coloured chip |
+| **Glow** | Readings in a glowing gradient of your accent |
+| **Terminal** | Monospaced and lowercase (`cpu 24 · mem 63`), in your accent |
+| **Traffic** | Green when calm, amber then red when it matters |
+| **Quiet** | MacPeek's icon only, with a count when a reading needs you |
+
+<img src="docs/screenshots/menubar-looks.png" width="700" alt="The seven menu-bar looks, each on a light and a dark menu bar: Native, Accent, Capsule, Glow, Terminal, Traffic and Quiet">
+
+**Menu bar follows app accent** keeps it in your theme's accent, and a small **CPU trend line** shows the last minute.
+Then fine-tune:
 
 | Option | Choices |
 |---|---|
@@ -82,7 +117,7 @@ every utility with a description, what it reads, what access it needs, and an on
 is switched off does no work at all: no polling, no scanning, nothing in the launcher.
 
 ## Features
-- Native Swift/SwiftUI, menu-bar only (no Dock icon), light/dark/system appearance (Settings ▸ General)
+- Native Swift/SwiftUI, menu-bar only (no Dock icon), four themes (Liquid Glass, Bento, Aurora, Graphite) with accents, Auto/Light/Dark mode, transparency and density (Settings ▸ Appearance)
 - A **Settings window** with a searchable sidebar, and a **customizable menu-bar item**: readings in any order, presets,
   meters, colours, type, separators and icons (see [Make the menu bar yours](#make-the-menu-bar-yours))
 - One launcher: CPU, Memory and Disk rings at the top, every other utility listed below with its summary and a search, one consistent compact UI

@@ -43,6 +43,13 @@ temperature from 85 °C / 95 °C).
 
 The look is yours to choose, with a live preview on a light and a dark menu bar:
 
+- **Look** (also in Settings ▸ Appearance): **Native** (the menu bar's colour; every option below applies), **Accent**
+  (trend line, meters and network in the app's accent), **Capsule** (a soft coloured chip per reading; amber or red
+  chips when high), **Glow** (a glowing gradient of the accent), **Terminal** (monospaced, lowercase, in the accent),
+  **Traffic** (green, amber, red by load) and **Quiet** (the icon alone, with a count of readings that need attention).
+- **CPU trend line**: the last minute of CPU use after the CPU reading (Native, Accent, Glow and Traffic).
+- **Follow the app's accent colour** (on by default): the looks' colour is the accent from Settings ▸ Appearance, darkened
+  on a light menu bar if it is too pale to read; off, they use the custom colour below.
 - **Presets**: Classic (the original look), Minimal, Meters, Colourful and Stacked, one click each.
 - **Layout**: label and value (`CPU 42%`), value only (`42%`), or stacked (a small label above its value).
 - **Meter**: none, a small bar or a ring before CPU, memory, GPU and temperature (30–100 °C).

@@ -4,6 +4,15 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 ### Added
+- **Themes** (Settings ▸ Appearance): **Liquid Glass** (the default: light and translucent), **Bento** (warm paper, tile
+  colours), **Aurora** (dark glass with gradient accents) and **Graphite** (solid, dense, dark). Each has its own accent
+  set (Liquid Glass: Blue, Indigo, Teal, Green, Orange, Pink, Multicolour; Bento: Sky, Peach, Mint, Butter, Rose, Sage,
+  Ink; Aurora: Pink→Cyan, Violet→Blue, Sunrise, Lagoon, Ember, Ice; Graphite: Teal, Amber, Lime, Sky, Coral, Mono) and a
+  **Custom…** colour. Also: Mode (Auto, Light, Dark), what Liquid Glass and Bento use in Dark mode (their dark variant,
+  Aurora or Graphite), Transparency from solid to clear, Density (compact, regular, roomy) and colour-blind-safe status
+  colours (Okabe–Ito). Changes apply live to the popover, the Settings window and the menu bar.
+- **Menu-bar looks**: Native, Accent, Capsule, Glow, Terminal, Traffic and Quiet, chosen in Settings ▸ Appearance or
+  Menu Bar, with a **CPU trend line** after the CPU reading and **Menu bar follows app accent**.
 - **A Settings window.** Settings now open in a window of their own (the launcher's gear, ⌘, or the icon's right-click
   menu), with a sidebar of panes like System Settings: General, Menu Bar, Utilities, Alerts, History, Processes, Remote
   Management, Updates and Privacy, and a search field that finds a pane by any setting in it. It follows MacPeek's theme
@@ -19,6 +28,7 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
   debug build (`MacPeek --settings-snapshots <folder>`), for checking layout changes by eye.
 
 ### Changed
+- Settings ▸ General's Theme picker moved to **Settings ▸ Appearance**; "System" is now "Auto".
 - The menu-bar readout is drawn as one image in the chosen style, still sized for the widest value so it never moves.
 - Settings ▸ Behavior is now **Settings ▸ Processes**.
 - The README says MacPeek is tested on Apple silicon.

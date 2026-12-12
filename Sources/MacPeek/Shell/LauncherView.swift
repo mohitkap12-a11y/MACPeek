@@ -65,7 +65,6 @@ struct LauncherView: View {
             RemoteIntroRow()
             footer
         }
-        .background(PeekTheme.ground)
     }
 
     private var header: some View {

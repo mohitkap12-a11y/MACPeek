@@ -11,16 +11,6 @@ struct GeneralSettingsPane: View {
     var body: some View {
         Form {
             Section {
-                Picker("Theme", selection: $settings.appearance) {
-                    ForEach(AppearanceMode.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-            } header: {
-                Text("Appearance")
-            } footer: {
-                SettingsFootnote("Applies to the menu-bar popover and to this window. System follows macOS.")
-            }
-            Section {
                 Toggle("Open MacPeek at login", isOn: Binding(get: { settings.launchAtLogin }, set: settings.setLaunchAtLogin))
                 if let error = settings.launchAtLoginError {
                     Text(error).font(.system(size: 11.5)).foregroundStyle(PeekTheme.warningText)
