@@ -39,7 +39,7 @@ jobs:
           mkdir -p snapshots
           .build/debug/MacPeek --settings-snapshots "$PWD/snapshots"
           ls -la snapshots
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: settings-snapshots
