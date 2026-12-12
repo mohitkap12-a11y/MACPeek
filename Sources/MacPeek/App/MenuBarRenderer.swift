@@ -397,7 +397,9 @@ enum MenuBarRenderer {
                     draw(labelText, at: NSPoint(x: x, y: valueBottom + baselineShift + (look == .terminal ? 0 : 0.5)), glow: glow, palette: palette)
                     x += labelSize.width.rounded(.up) + (look == .terminal ? textWidth(" ", valueFont) : Self.labelGap)
                 }
-                draw(valueText, at: NSPoint(x: x + slot - valueSize.width, y: midY - valueSize.height / 2), glow: glow, palette: palette)
+                // Values sit at the right of their slot so digits line up; Terminal's sit at the left, like typed text.
+                let valueX = look == .terminal ? x : x + slot - valueSize.width
+                draw(valueText, at: NSPoint(x: valueX, y: midY - valueSize.height / 2), glow: glow, palette: palette)
                 x += slot
             }
             if hasTrend(item) {
@@ -428,9 +430,10 @@ enum MenuBarRenderer {
             }
             NSGraphicsContext.saveGraphicsState()
             let shadow = NSShadow()
-            shadow.shadowBlurRadius = 3.5
+            // A strong glow reads on a dark menu bar; on a light one it only blurs, so it stays faint there.
+            shadow.shadowBlurRadius = palette.isDark ? 3.5 : 1.5
             shadow.shadowOffset = .zero
-            shadow.shadowColor = palette.tint.withAlphaComponent(palette.isDark ? 0.75 : 0.45)
+            shadow.shadowColor = palette.tint.withAlphaComponent(palette.isDark ? 0.75 : 0.25)
             shadow.set()
             filled.draw(at: point, from: .zero, operation: .sourceOver, fraction: 1)
             NSGraphicsContext.restoreGraphicsState()

@@ -156,12 +156,13 @@ private struct ThemeGallery: View {
                 Button { selection = theme } label: {
                     VStack(alignment: .leading, spacing: 7) {
                         ThemeThumbnail(theme: theme)
-                        HStack(spacing: 4) {
-                            Text(theme.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
-                            if theme == .liquidGlass {
-                                Text("· default").font(.system(size: 11)).foregroundStyle(PeekTheme.accent).lineLimit(1)
-                            }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(theme.title).font(.system(size: 12.5, weight: .semibold))
+                            Text(theme.shortCaption)
+                                .font(.system(size: 11))
+                                .foregroundStyle(theme == .liquidGlass ? PeekTheme.pillText : PeekTheme.muted)
                         }
+                        .lineLimit(1)
                         .minimumScaleFactor(0.85)
                     }
                     .padding(8)
@@ -294,8 +295,10 @@ private struct AccentSwatches: View {
             .buttonStyle(.plain)
             .font(.system(size: 12))
             .foregroundStyle(PeekTheme.pillText)
+            .fixedSize()
             .padding(.leading, 2)
         }
+        .fixedSize()
     }
 
     private func swatch(_ accent: ThemeAccent, selected: Bool, action: @escaping () -> Void) -> some View {

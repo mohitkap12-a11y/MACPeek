@@ -117,7 +117,7 @@ enum SettingsSnapshots {
             settings.theme = theme
             let mode: AppearanceMode = theme.isDarkOnly ? .dark : .light
             settings.appearance = mode
-            capture(AnyView(StyleGallery(looksOnly: true).environmentObject(settings)), size: NSSize(width: 700, height: 620),
+            capture(AnyView(StyleGallery(looksOnly: true).environmentObject(settings)), size: NSSize(width: 700, height: 700),
                     mode: mode, to: folder.appendingPathComponent("looks-\(theme.rawValue).png"), titled: false)
         }
         settings.resetAppearance()
@@ -136,7 +136,7 @@ enum SettingsSnapshots {
         capture(controller.makeContentView(), size: SettingsWindowController.defaultSize, mode: .dark,
                 to: folder.appendingPathComponent("readme-settings-appearance-aurora.png"), titled: true, scale: 2)
         settings.theme = .liquidGlass
-        capture(AnyView(StyleGallery(looksOnly: true).environmentObject(settings)), size: NSSize(width: 700, height: 620),
+        capture(AnyView(StyleGallery(looksOnly: true).environmentObject(settings)), size: NSSize(width: 700, height: 700),
                 mode: .light, to: folder.appendingPathComponent("readme-menubar-looks.png"), titled: false, scale: 2)
         settings.resetAppearance()
         for mode in [AppearanceMode.light, .dark] {

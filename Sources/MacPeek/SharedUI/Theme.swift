@@ -29,6 +29,16 @@ enum AppTheme: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// The line under the name in the theme picker.
+    var shortCaption: String {
+        switch self {
+        case .liquidGlass: return "Default"
+        case .bento: return "Warm paper"
+        case .aurora: return "Dark glass"
+        case .graphite: return "Solid, pro"
+        }
+    }
+
     /// Aurora and Graphite are dark only.
     var isDarkOnly: Bool { self == .aurora || self == .graphite }
 
