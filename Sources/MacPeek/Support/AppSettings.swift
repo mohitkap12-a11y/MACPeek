@@ -2,12 +2,13 @@
 import AppKit
 import SwiftUI
 import ServiceManagement
+import Combine
 import VitalsKit
 
 enum AppearanceMode: String, CaseIterable, Identifiable {
     case system, light, dark
     var id: String { rawValue }
-    var label: String { rawValue.capitalized }
+    var label: String { self == .system ? "Auto" : rawValue.capitalized }
     var colorScheme: ColorScheme? {
         switch self {
         case .system: return nil
@@ -35,9 +36,35 @@ final class AppSettings: ObservableObject {
     @Published var appearance: AppearanceMode {
         didSet {
             defaults.set(appearance.rawValue, forKey: "appearance")
-            NSApp.appearance = appearance.nsAppearance
+            applyTheme()
         }
     }
+    /// Liquid Glass (the default), Bento, Aurora or Graphite. Choosing one starts it with its own first accent and its
+    /// usual transparency.
+    @Published var theme: AppTheme {
+        didSet {
+            defaults.set(theme.rawValue, forKey: "theme")
+            guard theme != oldValue else { return }
+            accentID = theme.defaultAccent.id
+            transparency = theme.defaultTransparency
+            applyTheme()
+        }
+    }
+    /// The accent's id in the theme's set, or "custom" for `customAccent`.
+    @Published var accentID: String { didSet { defaults.set(accentID, forKey: "theme.accent"); applyTheme() } }
+    /// The colour picked with "Custom…", 0xRRGGBB.
+    @Published var customAccent: UInt32 {
+        didSet { defaults.set(Int(customAccent), forKey: "theme.customAccent"); applyTheme() }
+    }
+    /// What Liquid Glass and Bento look like in dark appearance.
+    @Published var darkTheme: DarkThemeChoice { didSet { defaults.set(darkTheme.rawValue, forKey: "theme.dark"); applyTheme() } }
+    /// 0 is solid, 1 is as clear as MacPeek goes.
+    @Published var transparency: Double { didSet { defaults.set(transparency, forKey: "theme.transparency"); applyTheme() } }
+    @Published var density: Density { didSet { defaults.set(density.rawValue, forKey: "theme.density"); applyTheme() } }
+    /// Calm, busy and critical in the Okabe–Ito colours, which stay apart for every kind of colour vision.
+    @Published var colorBlindStatus: Bool { didSet { defaults.set(colorBlindStatus, forKey: "theme.colorBlind"); applyTheme() } }
+    /// Changes whenever a colour changes, so themed views are built again.
+    @Published private(set) var themeIdentity = 0
     /// Alerts (runaway processes, memory growth, pressure, swap, network, heat). On by default; each one can be turned off.
     @Published var alertsEnabled: Bool { didSet { defaults.set(alertsEnabled, forKey: "alerts.enabled") } }
     @Published var alertSettings: AlertSettings {
@@ -67,6 +94,14 @@ final class AppSettings: ObservableObject {
         confirmBeforeKill = defaults.object(forKey: "confirmBeforeKill") as? Bool ?? true
         showNotifications = defaults.object(forKey: "showNotifications") as? Bool ?? true
         appearance = AppearanceMode(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .system
+        let theme = AppTheme(rawValue: defaults.string(forKey: "theme") ?? "") ?? .liquidGlass
+        self.theme = theme
+        accentID = defaults.string(forKey: "theme.accent") ?? theme.defaultAccent.id
+        customAccent = (defaults.object(forKey: "theme.customAccent") as? Int).map { UInt32(truncatingIfNeeded: $0) & 0xFFFFFF } ?? 0x3478F6
+        darkTheme = DarkThemeChoice(rawValue: defaults.string(forKey: "theme.dark") ?? "") ?? .themeDark
+        transparency = defaults.object(forKey: "theme.transparency") as? Double ?? theme.defaultTransparency
+        density = Density(rawValue: defaults.string(forKey: "theme.density") ?? "") ?? .regular
+        colorBlindStatus = defaults.object(forKey: "theme.colorBlind") as? Bool ?? false
         alertsEnabled = defaults.object(forKey: "alerts.enabled") as? Bool ?? true
         alertSettings = defaults.data(forKey: "alerts.settings").flatMap { try? JSONDecoder().decode(AlertSettings.self, from: $0) } ?? .default
         historyEnabled = defaults.object(forKey: "history.enabled") as? Bool ?? true
@@ -81,7 +116,48 @@ final class AppSettings: ObservableObject {
         }
         groupAppHelpers = defaults.object(forKey: "groupAppHelpers") as? Bool ?? true
         launchAtLogin = SMAppService.mainApp.status == .enabled
-        NSApp.appearance = appearance.nsAppearance
+        applyTheme()
+    }
+
+    // MARK: Theme
+
+    /// Aurora and Graphite are always dark; the others follow the Mode setting.
+    var resolvedAppearance: AppearanceMode { theme.isDarkOnly ? .dark : appearance }
+
+    /// The resolved appearance as it changes, for windows that set theirs directly.
+    var resolvedAppearancePublisher: AnyPublisher<AppearanceMode, Never> {
+        $appearance.combineLatest($theme).map { mode, theme in theme.isDarkOnly ? .dark : mode }
+            .removeDuplicates().eraseToAnyPublisher()
+    }
+
+    var accent: ThemeAccent {
+        if accentID == "custom" { return .custom(customAccent) }
+        return theme.accents.first { $0.id == accentID } ?? theme.defaultAccent
+    }
+
+    var themeConfig: ThemeConfig {
+        ThemeConfig(theme: theme, darkChoice: darkTheme, accent: accent, transparency: transparency, density: density,
+                    colorBlindSafe: colorBlindStatus)
+    }
+
+    /// Puts back the default look: Liquid Glass, blue, automatic mode.
+    func resetAppearance() {
+        theme = .liquidGlass
+        accentID = AppTheme.liquidGlass.defaultAccent.id
+        appearance = .system
+        darkTheme = .themeDark
+        transparency = AppTheme.liquidGlass.defaultTransparency
+        density = .regular
+        colorBlindStatus = false
+    }
+
+    private func applyTheme() {
+        let config = themeConfig
+        if ThemeRuntime.shared.current != config {
+            ThemeRuntime.shared.current = config
+            themeIdentity &+= 1
+        }
+        NSApp.appearance = resolvedAppearance.nsAppearance
     }
 
     /// Turns one reading on or off. New readings go at the end; the person can reorder them.

@@ -61,7 +61,6 @@ struct HistoryView: View {
                 }
             }
         }
-        .background(PeekTheme.ground)
     }
 
     static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded()))%" }
@@ -83,7 +82,7 @@ private struct MetricChart: View {
     var legend: [String] = []
     var note: String? = nil
 
-    private static let colors = [PeekTheme.accent, PeekTheme.teal]
+    private static var colors: [Color] { [PeekTheme.accent, PeekTheme.teal] }
 
     private func values(_ metric: VitalsMetric) -> [Double] { points.compactMap { $0.value(metric) } }
     private func times(_ metric: VitalsMetric) -> [Date] { points.compactMap { $0.value(metric) == nil ? nil : $0.time } }

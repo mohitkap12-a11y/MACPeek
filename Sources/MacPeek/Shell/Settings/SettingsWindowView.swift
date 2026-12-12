@@ -16,9 +16,7 @@ struct SettingsWindowView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(minWidth: SettingsWindowController.minimumSize.width, minHeight: SettingsWindowController.minimumSize.height)
-        .background(PeekTheme.ground)
-        .preferredColorScheme(settings.appearance.colorScheme)
-        .tint(PeekTheme.accent)
+        .peekThemed(settings, behindWindow: true)
     }
 }
 
@@ -59,7 +57,7 @@ private struct SettingsSidebar: View {
             Spacer(minLength: 0)
             SidebarFooter()
         }
-        .background(PeekTheme.card.opacity(0.55))
+        .background(PeekTheme.card.opacity(0.45))
     }
 
     private func badge(for pane: SettingsPane) -> String? {
@@ -100,30 +98,28 @@ private struct SidebarRow: View {
     let badge: String?
     let action: () -> Void
     @State private var hovering = false
-    /// Readable on the accent in both appearances (the dark accent is a light indigo).
-    private static let onAccent = Color(light: 0xFFFFFF, dark: 0x16163A)
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: pane.symbol)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(selected ? Self.onAccent : Color.primary.opacity(0.75))
+                    .foregroundStyle(selected ? PeekTheme.accent : Color.primary.opacity(0.75))
                     .frame(width: 24, height: 24)
-                    .background(selected ? PeekTheme.accent : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
+                    .background(selected ? PeekTheme.onAccent : Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 6))
                     .accessibilityHidden(true)
                 Text(pane.sidebarTitle)
                     .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? PeekTheme.pillText : Color.primary)
+                    .foregroundStyle(selected ? PeekTheme.onAccent : Color.primary)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 if let badge {
                     Text(badge)
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(PeekTheme.green)
+                        .foregroundStyle(selected ? PeekTheme.onAccent : PeekTheme.green)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1.5)
-                        .background(PeekTheme.green.opacity(0.14), in: Capsule())
+                        .background((selected ? PeekTheme.onAccent : PeekTheme.green).opacity(0.16), in: Capsule())
                 }
             }
             .padding(.horizontal, 6)
@@ -139,7 +135,7 @@ private struct SidebarRow: View {
     }
 
     private var rowBackground: Color {
-        if selected { return PeekTheme.pillBackground }
+        if selected { return PeekTheme.accent }
         return hovering ? Color.primary.opacity(0.05) : .clear
     }
 }
@@ -201,6 +197,7 @@ private struct SettingsDetail: View {
     private var content: some View {
         switch pane {
         case .general: GeneralSettingsPane()
+        case .appearance: AppearanceSettingsPane()
         case .menuBar: MenuBarSettingsPane()
         case .utilities: UtilitiesSettingsPane()
         case .alerts: AlertsSettingsPane()
@@ -220,7 +217,6 @@ extension View {
     func settingsForm() -> some View {
         self.formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .background(PeekTheme.ground)
             .padding(.horizontal, 8)
     }
 }

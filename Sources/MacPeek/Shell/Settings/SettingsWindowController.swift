@@ -5,13 +5,14 @@ import Combine
 
 /// The panes of the Settings window, in sidebar order.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, menuBar, utilities, alerts, history, processes, remote, updates, privacy
+    case general, appearance, menuBar, utilities, alerts, history, processes, remote, updates, privacy
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .general: return "General"
+        case .appearance: return "Appearance"
         case .menuBar: return "Menu Bar"
         case .utilities: return "Utilities"
         case .alerts: return "Alerts"
@@ -28,7 +29,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .general: return "Appearance, login and how often MacPeek refreshes."
+        case .general: return "Login and how often MacPeek refreshes."
+        case .appearance: return "Theme, accent and menu bar. Changes apply live."
         case .menuBar: return "What MacPeek shows in the menu bar, and how it looks."
         case .utilities: return "Choose which utilities appear in MacPeek."
         case .alerts: return "What MacPeek watches for, and when it tells you."
@@ -43,6 +45,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .general: return "gearshape"
+        case .appearance: return "paintpalette"
         case .menuBar: return "menubar.rectangle"
         case .utilities: return "square.grid.2x2"
         case .alerts: return "bell.badge"
@@ -57,8 +60,9 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     /// Words the sidebar's search matches, besides the title.
     var keywords: [String] {
         switch self {
-        case .general: return ["theme", "dark", "light", "appearance", "login", "startup", "refresh", "interval"]
-        case .menuBar: return ["readout", "cpu", "memory", "network", "gpu", "temperature", "icon", "colour", "color", "font", "style", "meter", "preset", "customize", "customise"]
+        case .general: return ["login", "startup", "refresh", "interval"]
+        case .appearance: return ["theme", "dark", "light", "mode", "accent", "colour", "color", "glass", "bento", "aurora", "graphite", "transparency", "density", "menu bar look", "colour-blind"]
+        case .menuBar: return ["look", "capsule", "glow", "terminal", "traffic", "quiet", "trend", "sparkline", "readout", "cpu", "memory", "network", "gpu", "temperature", "icon", "colour", "color", "font", "style", "meter", "preset", "customize", "customise"]
         case .utilities: return ["peek", "enable", "disable", "manage"]
         case .alerts: return ["notification", "runaway", "leak", "pressure", "swap", "hot", "thermal"]
         case .history: return ["24 hours", "chart", "delete"]
@@ -79,7 +83,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 /// MacPeek's Settings window: one window, a sidebar of panes, following the theme chosen in General.
 @MainActor
 final class SettingsWindowController: NSObject, ObservableObject, NSWindowDelegate {
-    static let defaultSize = NSSize(width: 780, height: 600)
+    static let defaultSize = NSSize(width: 820, height: 640)
     static let minimumSize = NSSize(width: 700, height: 500)
 
     @Published var pane: SettingsPane = .general
@@ -93,7 +97,7 @@ final class SettingsWindowController: NSObject, ObservableObject, NSWindowDelega
         self.settings = settings
         self.makeContent = makeContent
         super.init()
-        settings.$appearance.sink { [weak self] mode in self?.window?.appearance = mode.nsAppearance }.store(in: &observers)
+        settings.resolvedAppearancePublisher.sink { [weak self] mode in self?.window?.appearance = mode.nsAppearance }.store(in: &observers)
     }
 
     var isOpen: Bool { window?.isVisible == true }
@@ -103,7 +107,7 @@ final class SettingsWindowController: NSObject, ObservableObject, NSWindowDelega
         self.pane = pane
         let window = self.window ?? makeWindow()
         self.window = window
-        window.appearance = settings.appearance.nsAppearance
+        window.appearance = settings.resolvedAppearance.nsAppearance
         if !window.isVisible { window.center() }
         // MacPeek has no Dock icon, so it must be brought forward for its window to be seen.
         NSApp.activate(ignoringOtherApps: true)
@@ -124,6 +128,9 @@ final class SettingsWindowController: NSObject, ObservableObject, NSWindowDelega
         window.tabbingMode = .disallowed
         window.collectionBehavior.insert(.fullScreenNone)
         window.delegate = self
+        // Clear, so the glass themes can show the desktop through the window; the content draws its own backdrop.
+        window.isOpaque = false
+        window.backgroundColor = .clear
         window.contentView = NSHostingView(rootView: makeContent(self))
         window.setContentSize(Self.defaultSize)
         // Remembers where the person put the window, and its size, across launches.

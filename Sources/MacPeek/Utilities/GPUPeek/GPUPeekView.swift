@@ -17,7 +17,6 @@ struct GPUPeekView: View {
             }
             content
         }
-        .background(PeekTheme.ground)
     }
 
     private func selected(in snapshot: GPUSnapshot) -> GPUInfo? {

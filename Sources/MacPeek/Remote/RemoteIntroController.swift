@@ -66,7 +66,7 @@ final class RemoteIntroController: NSObject, ObservableObject, NSWindowDelegate 
         answered = false
         let window = self.window ?? makeWindow()
         self.window = window
-        window.appearance = settings.appearance.nsAppearance
+        window.appearance = settings.resolvedAppearance.nsAppearance
         if !window.isVisible { window.center() }
         // MacPeek has no Dock icon, so it must be brought forward for its window to be seen.
         NSApp.activate(ignoringOtherApps: true)

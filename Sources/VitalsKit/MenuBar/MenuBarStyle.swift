@@ -4,6 +4,31 @@ import Foundation
 /// and the icon. Saved as one JSON value; every field falls back to its default, so a style saved by an older MacPeek
 /// still loads.
 public struct MenuBarStyle: Codable, Equatable, Sendable {
+    /// The overall look, chosen first. Native, Accent and Traffic draw the readings as text with optional meters and use
+    /// the finer options below; Capsule, Glow and Terminal have a drawing of their own; Quiet shows the icon alone until a
+    /// reading needs attention.
+    public enum Look: String, CaseIterable, Codable, Sendable, Identifiable {
+        case native, accent, capsule, glow, terminal, traffic, quiet
+
+        public var id: String { rawValue }
+        public var title: String { rawValue.capitalized }
+        public var detail: String {
+            switch self {
+            case .native: return "Tints with the menu bar, like Apple’s own icons."
+            case .accent: return "Charts in your accent colour, numbers in the menu bar’s colour."
+            case .capsule: return "Each reading is its own soft coloured chip."
+            case .glow: return "Readings in a glowing gradient of your accent."
+            case .terminal: return "Monospaced and lowercase, in your accent colour."
+            case .traffic: return "Green when calm, amber then red when it matters."
+            case .quiet: return "MacPeek’s icon only, with a count when something needs you."
+            }
+        }
+        /// Whether the layout, meter, separator, spacing and colour options apply to this look.
+        public var usesFineOptions: Bool { self == .native || self == .accent || self == .traffic || self == .glow }
+        /// Whether this look can draw the CPU trend line.
+        public var drawsTrend: Bool { self == .native || self == .accent || self == .traffic || self == .glow }
+    }
+
     /// How a reading's label and value sit together.
     public enum Layout: String, CaseIterable, Codable, Sendable, Identifiable {
         /// "CPU 42%"
@@ -176,6 +201,11 @@ public struct MenuBarStyle: Codable, Equatable, Sendable {
         }
     }
 
+    public var look: Look
+    /// A small line of the last minute of CPU use, drawn after the CPU reading.
+    public var trendLine: Bool
+    /// Use the app's accent colour (Settings ▸ Appearance) wherever the menu bar uses a colour of its own.
+    public var followsAppAccent: Bool
     public var layout: Layout
     public var meter: Meter
     public var colorMode: ColorMode
@@ -187,9 +217,12 @@ public struct MenuBarStyle: Codable, Equatable, Sendable {
     public var spacing: Spacing
     public var icon: Icon
 
-    public init(layout: Layout = .inline, meter: Meter = .none, colorMode: ColorMode = .alerts, tint: Tint = .blue,
+    public init(look: Look = .native, trendLine: Bool = true, followsAppAccent: Bool = true, layout: Layout = .inline, meter: Meter = .none, colorMode: ColorMode = .alerts, tint: Tint = .blue,
                 textSize: TextSize = .regular, typeface: Typeface = .system, weight: Weight = .medium,
                 separator: Separator = .line, spacing: Spacing = .normal, icon: Icon = .magnifier) {
+        self.look = look
+        self.trendLine = trendLine
+        self.followsAppAccent = followsAppAccent
         self.layout = layout
         self.meter = meter
         self.colorMode = colorMode
@@ -222,6 +255,27 @@ public struct MenuBarStyle: Codable, Equatable, Sendable {
     }
 
     public func valueColor(for level: ReadoutLevel) -> ValueColor {
+        switch look {
+        case .native: break
+        case .accent, .quiet, .capsule:
+            switch level {
+            case .normal: return .primary
+            case .warning: return .warning
+            case .critical: return .critical
+            }
+        case .traffic:
+            switch level {
+            case .normal: return .good
+            case .warning: return .warning
+            case .critical: return .critical
+            }
+        case .glow, .terminal:
+            switch level {
+            case .normal: return .tint(tint)
+            case .warning: return .warning
+            case .critical: return .critical
+            }
+        }
         switch colorMode {
         case .monochrome: return .primary
         case .alerts:
@@ -248,18 +302,29 @@ public struct MenuBarStyle: Codable, Equatable, Sendable {
     /// True when these items would draw in the menu bar's colour only, so the item can be a template image that macOS
     /// tints for light and dark menu bars and for the highlighted state.
     public func isMonochrome(_ items: [ReadoutItem]) -> Bool {
-        items.allSatisfy { valueColor(for: $0.level) == .primary }
+        switch look {
+        case .native, .quiet: return items.allSatisfy { valueColor(for: $0.level) == .primary }
+        case .accent, .capsule, .glow, .terminal, .traffic: return items.isEmpty
+        }
+    }
+
+    /// The readings that need attention, counted by the Quiet look's badge.
+    public static func attentionCount(_ items: [ReadoutItem]) -> Int {
+        items.filter { $0.level != .normal }.count
     }
 
     // MARK: Decoding with defaults
 
     private enum CodingKeys: String, CodingKey {
-        case layout, meter, colorMode, tint, textSize, typeface, weight, separator, spacing, icon
+        case look, trendLine, followsAppAccent, layout, meter, colorMode, tint, textSize, typeface, weight, separator, spacing, icon
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = MenuBarStyle.default
+        look = (try? c.decode(Look.self, forKey: .look)) ?? d.look
+        trendLine = (try? c.decode(Bool.self, forKey: .trendLine)) ?? d.trendLine
+        followsAppAccent = (try? c.decode(Bool.self, forKey: .followsAppAccent)) ?? d.followsAppAccent
         layout = (try? c.decode(Layout.self, forKey: .layout)) ?? d.layout
         meter = (try? c.decode(Meter.self, forKey: .meter)) ?? d.meter
         colorMode = (try? c.decode(ColorMode.self, forKey: .colorMode)) ?? d.colorMode
@@ -294,7 +359,7 @@ public enum MenuBarPreset: String, CaseIterable, Sendable, Identifiable {
         case .classic:
             return .default
         case .minimal:
-            return MenuBarStyle(layout: .valuesOnly, meter: .none, colorMode: .monochrome, textSize: .regular,
+            return MenuBarStyle(trendLine: false, layout: .valuesOnly, meter: .none, colorMode: .monochrome, textSize: .regular,
                                 typeface: .system, weight: .regular, separator: .space, spacing: .tight, icon: .hidden)
         case .dashboard:
             return MenuBarStyle(layout: .valuesOnly, meter: .bar, colorMode: .alerts, textSize: .regular,
@@ -303,7 +368,7 @@ public enum MenuBarPreset: String, CaseIterable, Sendable, Identifiable {
             return MenuBarStyle(layout: .inline, meter: .ring, colorMode: .load, textSize: .regular,
                                 typeface: .rounded, weight: .bold, separator: .dot, spacing: .normal, icon: .magnifier)
         case .stacked:
-            return MenuBarStyle(layout: .stacked, meter: .none, colorMode: .alerts, textSize: .regular,
+            return MenuBarStyle(trendLine: false, layout: .stacked, meter: .none, colorMode: .alerts, textSize: .regular,
                                 typeface: .system, weight: .bold, separator: .space, spacing: .normal, icon: .hidden)
         }
     }

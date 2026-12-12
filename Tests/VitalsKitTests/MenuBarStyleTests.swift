@@ -15,7 +15,7 @@ final class MenuBarStyleTests: XCTestCase {
     }
 
     func testRoundTripsThroughJSON() throws {
-        let style = MenuBarStyle(layout: .stacked, meter: .ring, colorMode: .accent, tint: .teal, textSize: .large,
+        let style = MenuBarStyle(look: .glow, trendLine: false, followsAppAccent: false, layout: .stacked, meter: .ring, colorMode: .accent, tint: .teal, textSize: .large,
                                  typeface: .rounded, weight: .bold, separator: .dot, spacing: .wide, icon: .gauge)
         let decoded = try JSONDecoder().decode(MenuBarStyle.self, from: JSONEncoder().encode(style))
         XCTAssertEqual(decoded, style)
@@ -74,5 +74,43 @@ final class MenuBarStyleTests: XCTestCase {
         XCTAssertEqual(items[2].stackedLabel, "NET")
         XCTAssertEqual(items[4].stackedLabel, "TEMP")
         XCTAssertEqual(items[0].stackedLabel, "CPU")
+    }
+
+    func testStylesSavedBeforeLooksLoadAsNative() throws {
+        let json = #"{"layout":"inline","meter":"ring","colorMode":"load"}"#.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(MenuBarStyle.self, from: json)
+        XCTAssertEqual(decoded.look, .native)
+        XCTAssertTrue(decoded.trendLine)
+        XCTAssertTrue(decoded.followsAppAccent)
+        XCTAssertEqual(decoded.meter, .ring)
+    }
+
+    func testLookColours() {
+        var style = MenuBarStyle.default
+        style.colorMode = .monochrome
+        style.look = .traffic
+        XCTAssertEqual(style.valueColor(for: .normal), .good)
+        XCTAssertEqual(style.valueColor(for: .warning), .warning)
+        style.look = .accent
+        XCTAssertEqual(style.valueColor(for: .normal), .primary)
+        XCTAssertEqual(style.valueColor(for: .critical), .critical)
+        style.look = .terminal
+        XCTAssertEqual(style.valueColor(for: .normal), .tint(style.tint))
+        style.look = .native
+        XCTAssertEqual(style.valueColor(for: .critical), .primary, "native keeps the chosen colour mode")
+    }
+
+    func testOnlyNativeAndQuietCanBeTemplates() {
+        let calm = [ReadoutItem(metric: .cpu, label: "CPU", value: " 10%")]
+        let busy = [ReadoutItem(metric: .cpu, label: "CPU", value: " 95%", level: .critical)]
+        for look in MenuBarStyle.Look.allCases {
+            var style = MenuBarStyle.default
+            style.look = look
+            XCTAssertEqual(style.isMonochrome(calm), look == .native || look == .quiet, look.rawValue)
+        }
+        var quiet = MenuBarStyle.default
+        quiet.look = .quiet
+        XCTAssertFalse(quiet.isMonochrome(busy))
+        XCTAssertEqual(MenuBarStyle.attentionCount(busy + calm), 1)
     }
 }

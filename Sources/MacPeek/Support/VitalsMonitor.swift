@@ -17,6 +17,8 @@ import VitalsKit
 @MainActor
 final class VitalsMonitor: ObservableObject {
     @Published private(set) var latest: VitalsSample?
+    /// Recent CPU use, oldest first, for the menu bar's trend line. Set just before `latest`.
+    private(set) var cpuTrend: [Double] = []
     /// The readings behind `latest`, kept whole so the launcher rings can show the very same figures (see `gaugeReading`).
     @Published private(set) var live: LiveReadings?
     @Published private(set) var sensors: SensorSnapshot?
@@ -130,6 +132,7 @@ final class VitalsMonitor: ObservableObject {
         lastProcessScan = nil
         latest = nil
         live = nil
+        cpuTrend = []
         // Nothing was watched while stopped, so no condition may count time from before.
         engine = AlertEngine()
     }
@@ -272,6 +275,10 @@ final class VitalsMonitor: ObservableObject {
         }
 
         self.live = live
+        if let cpu = sample.cpu {
+            cpuTrend.append(cpu)
+            if cpuTrend.count > 24 { cpuTrend.removeFirst(cpuTrend.count - 24) }
+        }
         latest = sample
 
         if settings.historyEnabled {

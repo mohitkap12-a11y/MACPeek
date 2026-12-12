@@ -16,13 +16,15 @@ enum MenuBarRenderer {
     }
 
     /// The readings drawn, or none for the icon alone.
+    /// `trend` is recent CPU use, oldest first, for the trend line; `accent` is the app's accent (the theme's when nil).
     @MainActor
     static func render(items: [ReadoutItem], widest: [ReadoutItem], style: MenuBarStyle, remote: Bool,
                        appearance: NSAppearance?, height: CGFloat = NSStatusBar.system.thickness,
-                       allowTemplate: Bool = true) -> Output {
+                       allowTemplate: Bool = true, trend: [Double] = [], accent: ThemeAccent? = nil) -> Output {
         let template = allowTemplate && style.isMonochrome(items)
-        let palette = Palette(appearance: appearance, template: template, tint: style.tint)
-        let plan = Plan(items: items, widest: widest, style: style, remote: remote)
+        let palette = Palette(appearance: appearance, template: template, style: style,
+                              accent: accent ?? ThemeRuntime.shared.current.accent)
+        let plan = Plan(items: items, widest: widest, style: style, remote: remote, trend: trend)
         let size = NSSize(width: max(1, ceil(plan.width)), height: height)
         let image = NSImage(size: size, flipped: false) { rect in
             plan.draw(in: rect, palette: palette)
@@ -44,13 +46,19 @@ enum MenuBarRenderer {
         let good: NSColor
         let warning: NSColor
         let critical: NSColor
+        /// The glow's second colour and the accent look's chart colour.
+        let tintSecond: NSColor
+        let isDark: Bool
 
-        init(appearance: NSAppearance?, template: Bool, tint: MenuBarStyle.Tint) {
+        init(appearance: NSAppearance?, template: Bool, style: MenuBarStyle, accent: ThemeAccent) {
+            let tint = style.tint
+            isDark = appearance?.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             if template {
                 primary = .black
                 secondary = NSColor.black.withAlphaComponent(0.62)
                 tertiary = NSColor.black.withAlphaComponent(0.32)
                 self.tint = .black
+                tintSecond = .black
                 good = .black
                 warning = .black
                 critical = .black
@@ -66,10 +74,38 @@ enum MenuBarRenderer {
             primary = resolved[0]
             secondary = resolved[1]
             tertiary = resolved[2]
-            self.tint = resolved[3]
             good = resolved[4]
             warning = resolved[5]
             critical = resolved[6]
+            if style.followsAppAccent {
+                // The accent's light variant on a light menu bar, darkened if it is too pale to read there.
+                var main = isDark ? accent.dark : accent.light
+                if !isDark && main.luminance > 0.45 { main = main.mixed(with: 0x000000, 0.35) }
+                let second = accent.second ?? main.mixed(with: isDark ? 0xFFFFFF : 0x000000, 0.35)
+                self.tint = main.nsColor
+                tintSecond = second.nsColor
+            } else {
+                self.tint = resolved[3]
+                tintSecond = resolved[3].blended(withFraction: 0.35, of: isDark ? .white : .black) ?? resolved[3]
+            }
+        }
+
+        /// The soft chip behind a reading in the Capsule look, and its text colour.
+        func chip(for item: ReadoutItem) -> (fill: NSColor, text: NSColor) {
+            let pair: (UInt32, UInt32)
+            switch item.level {
+            case .critical: pair = (0xFFD3D0, 0xB42318)
+            case .warning: pair = (0xFFE7B8, 0x8A4B00)
+            case .normal:
+                switch item.metric {
+                case .cpu: pair = (0xD9E4FF, 0x2A44A8)
+                case .memory: pair = (0xFDE3C8, 0x9A3412)
+                case .temperature: pair = (0xD6F0E2, 0x166534)
+                case .gpu: pair = (0xE9DEFC, 0x5B21B6)
+                case .network: pair = (0xFBECB8, 0x854D0E)
+                }
+            }
+            return (pair.0.nsColor, pair.1.nsColor)
         }
 
         static func color(for tint: MenuBarStyle.Tint) -> NSColor {
@@ -119,6 +155,8 @@ enum MenuBarRenderer {
         }
     }
 
+    static let badgeFont = NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .bold)
+
     static func labelFont(_ style: MenuBarStyle, stacked: Bool = false) -> NSFont {
         let size = stacked ? 7.5 : max(8.5, CGFloat(style.textSize.points) - 3)
         return .systemFont(ofSize: size, weight: stacked ? .bold : .semibold)
@@ -141,16 +179,54 @@ enum MenuBarRenderer {
         static let meterGap: CGFloat = 3
         static let labelGap: CGFloat = 3
 
-        init(items: [ReadoutItem], widest: [ReadoutItem], style: MenuBarStyle, remote: Bool) {
-            self.items = items
-            self.widest = widest.count == items.count ? widest : items
+        let trend: [Double]
+        let look: MenuBarStyle.Look
+        /// The Quiet look's count of readings that need attention.
+        let attention: Int
+        let attentionIsCritical: Bool
+
+        static let trendWidth: CGFloat = 26
+        static let trendGap: CGFloat = 4
+        static let chipPadding: CGFloat = 6
+
+        init(items: [ReadoutItem], widest: [ReadoutItem], style original: MenuBarStyle, remote: Bool, trend: [Double] = []) {
+            look = original.look
+            // Capsule and Terminal draw their own way: labels beside values, no meters, their own spacing.
+            var style = original
+            switch look {
+            case .terminal:
+                style.layout = .inline
+                style.meter = .none
+                style.typeface = .monospaced
+                style.separator = .dot
+                style.spacing = .tight
+            case .capsule:
+                style.layout = .inline
+                style.meter = .none
+                style.separator = .space
+                style.spacing = .tight
+            case .native, .accent, .glow, .traffic, .quiet:
+                break
+            }
             self.style = style
             self.remote = remote
-            let hasReadings = !items.isEmpty
-            icon = style.showsIcon(hasReadings: hasReadings) ? style.effectiveIcon(hasReadings: hasReadings) : nil
+            self.trend = trend
+            attention = MenuBarStyle.attentionCount(items)
+            attentionIsCritical = items.contains { $0.level == .critical }
+            if look == .quiet {
+                // The icon alone, with a count beside it when something needs attention.
+                self.items = []
+                self.widest = []
+                icon = style.icon == .hidden ? .magnifier : style.icon
+            } else {
+                self.items = items
+                self.widest = widest.count == items.count ? widest : items
+                let hasReadings = !items.isEmpty
+                icon = style.showsIcon(hasReadings: hasReadings) ? style.effectiveIcon(hasReadings: hasReadings) : nil
+            }
             let stacked = style.layout == .stacked
             valueFont = MenuBarRenderer.valueFont(style, stacked: stacked)
-            labelFont = MenuBarRenderer.labelFont(style, stacked: stacked)
+            labelFont = look == .terminal ? valueFont : MenuBarRenderer.labelFont(style, stacked: stacked)
             separatorFont = .systemFont(ofSize: CGFloat(style.textSize.points), weight: .light)
         }
 
@@ -168,17 +244,31 @@ enum MenuBarRenderer {
 
         private func label(_ item: ReadoutItem) -> String? {
             switch style.layout {
-            case .inline: return item.label
+            case .inline: return look == .terminal ? item.label?.lowercased() : item.label
             case .valuesOnly: return nil
             case .stacked: return item.stackedLabel
             }
+        }
+
+        private func hasTrend(_ item: ReadoutItem) -> Bool {
+            style.trendLine && look.drawsTrend && item.metric == .cpu
+        }
+
+        private var badgeText: String { "\(attention)" }
+
+        private var badgeWidth: CGFloat {
+            guard look == .quiet, attention > 0 else { return 0 }
+            return max(14, textWidth(badgeText, MenuBarRenderer.badgeFont) + 8)
         }
 
         private func textWidth(_ text: String, _ font: NSFont) -> CGFloat {
             ceil(NSAttributedString(string: text, attributes: [.font: font]).size().width)
         }
 
-        private func value(_ item: ReadoutItem) -> String { item.value.trimmingCharacters(in: .whitespaces) }
+        private func value(_ item: ReadoutItem) -> String {
+            let text = item.value.trimmingCharacters(in: .whitespaces)
+            return look == .terminal && item.label != nil ? text.replacingOccurrences(of: "%", with: "") : text
+        }
 
         /// The width the value of reading `index` gets: that of the widest value it can show.
         private func valueSlot(_ index: Int) -> CGFloat {
@@ -193,10 +283,13 @@ enum MenuBarRenderer {
         /// The width of reading `index` without its separator.
         private func itemWidth(_ index: Int) -> CGFloat {
             let meter = meterWidth(items[index])
+            let trend = hasTrend(items[index]) ? Self.trendGap + Self.trendWidth : 0
+            let chip = look == .capsule ? Self.chipPadding * 2 : 0
+            let labelGap = look == .terminal ? textWidth(" ", valueFont) : Self.labelGap
             switch style.layout {
-            case .stacked: return meter + max(labelWidth(index), valueSlot(index))
-            case .inline: return meter + (labelWidth(index) > 0 ? labelWidth(index) + Self.labelGap : 0) + valueSlot(index)
-            case .valuesOnly: return meter + valueSlot(index)
+            case .stacked: return meter + max(labelWidth(index), valueSlot(index)) + trend + chip
+            case .inline: return meter + (labelWidth(index) > 0 ? labelWidth(index) + labelGap : 0) + valueSlot(index) + trend + chip
+            case .valuesOnly: return meter + valueSlot(index) + trend + chip
             }
         }
 
@@ -212,7 +305,7 @@ enum MenuBarRenderer {
         }
 
         var width: CGFloat {
-            var total = leadingWidth
+            var total = leadingWidth + (badgeWidth > 0 ? badgeWidth + 3 : 0)
             for index in items.indices {
                 if index > 0 { total += separatorWidth }
                 total += itemWidth(index)
@@ -232,6 +325,9 @@ enum MenuBarRenderer {
                 palette.primary.setFill()
                 NSBezierPath(ovalIn: NSRect(x: 0.5, y: midY - 2.5, width: 5, height: 5)).fill()
                 x += leadingWidth
+            }
+            if badgeWidth > 0 {
+                drawBadge(at: x + 3, midY: midY, palette: palette)
             }
             for index in items.indices {
                 if index > 0 {
@@ -253,39 +349,123 @@ enum MenuBarRenderer {
         private func drawItem(_ index: Int, at startX: CGFloat, midY: CGFloat, palette: Palette) {
             let item = items[index]
             let color = palette.color(style.valueColor(for: item.level))
+            var labelColor = look == .terminal ? color.withAlphaComponent(color.alphaComponent * 0.8) : palette.secondary
+            var valueColor = color
             var x = startX
+            if look == .accent && item.metric == .network && item.level == .normal { valueColor = palette.tint }
+            if look == .capsule {
+                let chip = palette.chip(for: item)
+                let height = CGFloat(style.textSize.points) + 6
+                let frame = NSRect(x: x, y: midY - height / 2, width: itemWidth(index), height: height)
+                chip.fill.setFill()
+                NSBezierPath(roundedRect: frame, xRadius: height / 2, yRadius: height / 2).fill()
+                labelColor = chip.text.withAlphaComponent(0.75)
+                valueColor = chip.text
+                x += Self.chipPadding
+            }
             let meter = meterWidth(item)
             if meter > 0 {
-                drawMeter(item, at: x, midY: midY, color: color, palette: palette)
+                let meterColor = look == .accent && item.level == .normal ? palette.tint
+                    : look == .glow && item.level == .normal ? palette.tintSecond : color
+                drawMeter(item, at: x, midY: midY, color: meterColor, palette: palette)
                 x += meter
             }
-            let valueText = NSAttributedString(string: value(item), attributes: [.font: valueFont, .foregroundColor: color])
+            let glow = look == .glow && item.level == .normal
+            let valueText = NSAttributedString(string: value(item), attributes: [.font: valueFont, .foregroundColor: valueColor])
             let valueSize = valueText.size()
             let slot = valueSlot(index)
             switch style.layout {
             case .stacked:
                 let column = max(labelWidth(index), slot)
                 let labelText = NSAttributedString(string: label(item) ?? "",
-                                                   attributes: [.font: labelFont, .foregroundColor: palette.secondary])
+                                                   attributes: [.font: labelFont, .foregroundColor: labelColor])
                 let labelSize = labelText.size()
                 // Two lines that overlap by their leading, centred together.
                 let overlap: CGFloat = 3
                 let total = labelSize.height + valueSize.height - overlap
                 let bottom = midY - total / 2
-                valueText.draw(at: NSPoint(x: x + column - valueSize.width, y: bottom))
-                labelText.draw(at: NSPoint(x: x + column - labelSize.width, y: bottom + valueSize.height - overlap))
+                draw(valueText, at: NSPoint(x: x + column - valueSize.width, y: bottom), glow: glow, palette: palette)
+                draw(labelText, at: NSPoint(x: x + column - labelSize.width, y: bottom + valueSize.height - overlap), glow: glow, palette: palette)
+                x += column
             case .inline, .valuesOnly:
                 if let text = label(item), showsLabels {
-                    let labelText = NSAttributedString(string: text, attributes: [.font: labelFont, .foregroundColor: palette.secondary])
+                    let labelText = NSAttributedString(string: text, attributes: [.font: labelFont, .foregroundColor: labelColor])
                     let labelSize = labelText.size()
                     // Small labels sit on the value's baseline, not centred, as in iStat-style readouts.
                     let valueBottom = midY - valueSize.height / 2
                     let baselineShift = valueFont.descender.magnitude - labelFont.descender.magnitude
-                    labelText.draw(at: NSPoint(x: x, y: valueBottom + baselineShift + 0.5))
-                    x += labelSize.width.rounded(.up) + Self.labelGap
+                    draw(labelText, at: NSPoint(x: x, y: valueBottom + baselineShift + (look == .terminal ? 0 : 0.5)), glow: glow, palette: palette)
+                    x += labelSize.width.rounded(.up) + (look == .terminal ? textWidth(" ", valueFont) : Self.labelGap)
                 }
-                valueText.draw(at: NSPoint(x: x + slot - valueSize.width, y: midY - valueSize.height / 2))
+                draw(valueText, at: NSPoint(x: x + slot - valueSize.width, y: midY - valueSize.height / 2), glow: glow, palette: palette)
+                x += slot
             }
+            if hasTrend(item) {
+                let trendColor: NSColor
+                switch look {
+                case .accent: trendColor = item.level == .normal ? palette.tint : color
+                case .glow: trendColor = item.level == .normal ? palette.tintSecond : color
+                default: trendColor = color
+                }
+                drawTrend(item, at: x + Self.trendGap, midY: midY, color: trendColor)
+            }
+        }
+
+        /// Draws text, or for the Glow look text filled with the accent's gradient and a soft glow of it.
+        private func draw(_ text: NSAttributedString, at point: NSPoint, glow: Bool, palette: Palette) {
+            guard glow else {
+                text.draw(at: point)
+                return
+            }
+            let size = text.size()
+            guard size.width > 0, size.height > 0 else { return }
+            let gradient = NSGradient(starting: palette.tint, ending: palette.tintSecond)
+            let filled = NSImage(size: size, flipped: false) { rect in
+                text.draw(at: .zero)
+                NSGraphicsContext.current?.compositingOperation = .sourceIn
+                gradient?.draw(in: rect, angle: 0)
+                return true
+            }
+            NSGraphicsContext.saveGraphicsState()
+            let shadow = NSShadow()
+            shadow.shadowBlurRadius = 3.5
+            shadow.shadowOffset = .zero
+            shadow.shadowColor = palette.tint.withAlphaComponent(palette.isDark ? 0.75 : 0.45)
+            shadow.set()
+            filled.draw(at: point, from: .zero, operation: .sourceOver, fraction: 1)
+            NSGraphicsContext.restoreGraphicsState()
+        }
+
+        /// A small line of recent CPU use, the newest value at the right.
+        private func drawTrend(_ item: ReadoutItem, at x: CGFloat, midY: CGFloat, color: NSColor) {
+            var values = Array(trend.suffix(24))
+            if values.count < 2 { values = [item.fraction ?? 0, item.fraction ?? 0] }
+            let height = CGFloat(style.textSize.points) - 1
+            let bottom = midY - height / 2
+            let step = Self.trendWidth / CGFloat(values.count - 1)
+            let path = NSBezierPath()
+            for (i, value) in values.enumerated() {
+                let clamped = CGFloat(min(max(value.isFinite ? value : 0, 0), 1))
+                let point = NSPoint(x: x + CGFloat(i) * step, y: bottom + 1 + clamped * (height - 2))
+                if i == 0 { path.move(to: point) } else { path.line(to: point) }
+            }
+            path.lineWidth = 1.5
+            path.lineJoinStyle = .round
+            path.lineCapStyle = .round
+            color.setStroke()
+            path.stroke()
+        }
+
+        /// The Quiet look's count of readings that need attention.
+        private func drawBadge(at x: CGFloat, midY: CGFloat, palette: Palette) {
+            let height: CGFloat = 14
+            let frame = NSRect(x: x, y: midY - height / 2, width: badgeWidth, height: height)
+            (attentionIsCritical ? palette.critical : palette.warning).setFill()
+            NSBezierPath(roundedRect: frame, xRadius: height / 2, yRadius: height / 2).fill()
+            let text = NSAttributedString(string: badgeText, attributes: [.font: MenuBarRenderer.badgeFont,
+                                                                          .foregroundColor: attentionIsCritical ? NSColor.white : NSColor.black.withAlphaComponent(0.85)])
+            let size = text.size()
+            text.draw(at: NSPoint(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2))
         }
 
         private func drawMeter(_ item: ReadoutItem, at x: CGFloat, midY: CGFloat, color: NSColor, palette: Palette) {
