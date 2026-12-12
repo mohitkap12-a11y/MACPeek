@@ -14,8 +14,18 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
   meters, separators and spacing, text size, typeface and weight, colour (monochrome, warnings only, by load, or a custom
   colour), a choice of icons or none, and the readings in any order, with a live preview on a light and a dark menu bar.
   The right-click menu has **Customize Menu Bar…**. The previous "Show MacPeek's icon too" switch carries over.
+- `docs/release-notes/v1.0.0.md`: the notes shown in the update window for 1.0.0 and its previews.
 - CI: a **UI snapshots** workflow draws every Settings pane in light and dark, and the menu-bar styles, to PNGs with a
   debug build (`MacPeek --settings-snapshots <folder>`), for checking layout changes by eye.
+
+### Changed
+- The menu-bar readout is drawn as one image in the chosen style, still sized for the widest value so it never moves.
+- Settings ▸ Behavior is now **Settings ▸ Processes**.
+- The README says MacPeek is tested on Apple silicon.
+- GitHub releases open with the version's release notes, above the generated list of pull requests.
+### Removed
+- BatteryPeek from the utility catalog (it was listed as coming soon).
+- The popover's Settings and Remote management screens (replaced by the Settings window).
 
 ## [0.6.0] - 2026-12-01
 ### Added

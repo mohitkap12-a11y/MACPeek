@@ -149,6 +149,7 @@ jobs:
             ! grep -q ']]>' "$NOTES_FILE" || { echo "::error::$NOTES_FILE contains ']]>', which would end the CDATA block early."; exit 1; }
             DESCRIPTION="<description sparkle:format=\"markdown\"><![CDATA[$(sed '1{/^# /d;}' "$NOTES_FILE")]]></description>"
             echo "Release notes: $NOTES_FILE"
+            echo "NOTES_FILE=$NOTES_FILE" >> "$GITHUB_ENV"
           else
             echo "::warning::No release notes file for $GITHUB_REF_NAME; the update window will show none."
           fi
@@ -195,6 +196,8 @@ jobs:
             dist/MacPeek.dmg
             dist/SHA256SUMS
             dist/appcast.xml
+          # The version's own notes come first (env.NOTES_FILE, set with the appcast), then GitHub's list of pull requests.
+          body_path: ${{ env.NOTES_FILE }}
           generate_release_notes: true
           prerelease: ${{ contains(github.ref_name, '-') }}
 
