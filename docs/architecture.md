@@ -17,6 +17,15 @@
    Utilities/<Name>  ──uses──▶  Sources/<Name>Kit (models · parsers · services)
 ```
 
+## Themes
+`AppSettings` holds the theme, accent, mode, dark-mode choice, transparency, density and status colours, and publishes
+them as a `ThemeConfig` to `ThemeRuntime` (`SharedUI/Theme.swift`). `PeekTheme`'s colours read that config when a view is
+built and capture concrete light and dark values, so drawing never touches shared state. `peekThemed(_:behindWindow:)` on
+the popover and the Settings window adds the backdrop (blur, the theme's colour wash, the ground colour as solid as
+Transparency asks), the colour scheme, the accent, density as control size, and an `.id` that changes with the theme so
+the tree is built again with the new colours. The menu-bar renderer takes the accent from the same config, and its
+looks (`MenuBarStyle.Look`) live in VitalsKit with the rest of the style, tested on Linux.
+
 ## Principles
 - **Shell vs utilities.** The shell knows only utility *metadata* (`UtilityInfo`) and a `UtilityModule` interface
   (summary, `didAppear`, `didDisappear`, `makeView`). It never knows how a utility gathers data.

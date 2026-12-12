@@ -48,7 +48,8 @@ struct AppearanceSettingsPane: View {
                 AccentSwatches()
             }
             SettingsCardRow("Mode", detail: settings.theme.isDarkOnly ? "\(settings.theme.title) is always dark." : nil) {
-                Picker("Mode", selection: $settings.appearance) {
+                // Aurora and Graphite show Dark, which they always use.
+                Picker("Mode", selection: Binding(get: { settings.resolvedAppearance }, set: { settings.appearance = $0 })) {
                     ForEach(AppearanceMode.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
