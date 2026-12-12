@@ -59,6 +59,8 @@ public actor AccountJoinFlow {
     private let identity: DeviceIdentity
     private let name: String
     private let role: ConsoleRole
+    /// What is asking: nil for the MacPeek app, "agent" for the headless `macpeek-agent`, so consoles can say which.
+    private let source: String?
     private let http: AccountHTTP
     private let baseURL: URL
     private let onPhase: @Sendable (Phase) -> Void
@@ -71,8 +73,8 @@ public actor AccountJoinFlow {
 
     /// `role` is the most the account's devices may do here: View and act unless the app says otherwise. Actions still
     /// need the separate "Allow actions" switch on this Mac.
-    public init(state: AgentState, identity: DeviceIdentity, name: String, role: ConsoleRole = .viewAndAct, http: AccountHTTP,
-                baseURL: URL = AccountService.baseURL(), clock: @escaping @Sendable () -> Date = Date.init,
+    public init(state: AgentState, identity: DeviceIdentity, name: String, role: ConsoleRole = .viewAndAct, source: String? = nil,
+                http: AccountHTTP, baseURL: URL = AccountService.baseURL(), clock: @escaping @Sendable () -> Date = Date.init,
                 onPhase: @escaping @Sendable (Phase) -> Void = { _ in }) {
         self.state = state
         self.identity = identity
@@ -81,6 +83,7 @@ public actor AccountJoinFlow {
         let trimmed = String(line.trimmingCharacters(in: .whitespaces).prefix(64)).trimmingCharacters(in: .whitespaces)
         self.name = trimmed.isEmpty ? "Mac" : trimmed
         self.role = role
+        self.source = source
         self.http = http
         self.baseURL = baseURL
         self.clock = clock
@@ -93,10 +96,12 @@ public actor AccountJoinFlow {
         let time = Int64((clock().timeIntervalSince1970 * 1000).rounded())
         do {
             let signature = try AccountJoin.request(by: identity, name: name, time: time)
-            let reply = try await call("POST", "/mac-joins", body: [
+            var ask: [String: Any] = [
                 "macKey": identity.publicIdentity.signingKey.base64EncodedString(), "name": name, "time": Int(time),
                 "signature": signature.base64EncodedString(),
-            ])
+            ]
+            if let source { ask["source"] = source }
+            let reply = try await call("POST", "/mac-joins", body: ask)
             guard let id = reply["id"] as? String, let secret = reply["secret"] as? String,
                   let page = (reply["url"] as? String).flatMap(URL.init(string:)) else { throw Failure.unexpected }
             request = Request(id: id, secret: secret)

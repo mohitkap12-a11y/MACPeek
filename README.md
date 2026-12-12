@@ -201,6 +201,10 @@ and amounts of data. Actions (freeing a port, quitting a process) need a separat
 safety checks as on the Mac, and are recorded in an activity log you can read in Settings. A menu-bar dot shows whenever
 Remote management is on. The protocol is described in [docs/remote.md](docs/remote.md).
 
+**Labs and headless Macs:** the same agent also runs as a background service, without the app, from boot and with
+nobody logged in: `curl -fsSL https://macpeekapp.com/install.sh | sudo sh`, then `sudo macpeek-agent login`. See
+[docs/agent.md](docs/agent.md).
+
 ## Roadmap
 Seventeen utilities are built (PortPeek, FileLockPeek, DisplayPeek, USBPeek, SleepPeek, MemoryPeek, CPUPeek, ProcessPeek, DiskPeek,
 EnvPeek, NetPeek, DNSPeek, SoundPeek, UpdatePeek, GPUPeek, ContainerPeek, ModelPeek); 0.5.0 adds alerts, the menu-bar readout, 24-hour history, sensors and helper grouping. Next are global search, accessibility and localization

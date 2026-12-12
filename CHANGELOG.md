@@ -4,6 +4,12 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 ### Added
+- **`macpeek-agent`, the headless agent for labs and fleets** ([docs/agent.md](docs/agent.md)). Install with
+  `curl -fsSL https://macpeekapp.com/install.sh | sudo sh`, add the Mac with `sudo macpeek-agent login`. It runs the same
+  agent core as Remote Management, from boot and with nobody logged in, as the installing admin (never root), with its own
+  24-hour history and alerts. Commands: `login`, `logout`, `reset`, `status`, `config`, `set`, `start`, `stop`,
+  `restart`, `logs`, `doctor`, `update`, `install`, `uninstall`. Releases now include `macpeek-agent-macos.tar.gz`,
+  signed and notarized.
 - **Themes** (Settings ▸ Appearance): **Liquid Glass** (the default: light and translucent), **Bento** (warm paper, tile
   colours), **Aurora** (dark glass with gradient accents) and **Graphite** (solid, dense, dark). Each has its own accent
   set (Liquid Glass: Blue, Indigo, Teal, Green, Orange, Pink, Multicolour; Bento: Sky, Peach, Mint, Butter, Rose, Sage,

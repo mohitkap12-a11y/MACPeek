@@ -67,6 +67,9 @@ let package = Package(
         .library(name: "BatchKit", targets: ["BatchKit"]),
         .library(name: "RemoteProtocol", targets: ["RemoteProtocol"]),
         .library(name: "RemoteAgent", targets: ["RemoteAgent"]),
+        .library(name: "AgentServiceKit", targets: ["AgentServiceKit"]),
+        // The headless agent for labs and fleets: curl -fsSL https://macpeekapp.com/install.sh | sudo sh
+        .executable(name: "macpeek-agent", targets: ["MacPeekAgent"]),
     ],
     dependencies: sparkleDependencies + cryptoDependencies,
     targets: [
@@ -104,6 +107,20 @@ let package = Package(
                            "NetPeekKit", "PortPeekKit", "ProcessPeekKit", "SleepPeekKit", "DNSPeekKit", "USBPeekKit",
                            "ContainerPeekKit", "GPUPeekKit", "ModelPeekKit", "VitalsKit", "SensorsKit", "BatchKit"],
             path: "Sources/RemoteAgent"
+        ),
+        // The headless agent's logic: settings, identity file, command line, launchd job, status, doctor and its own
+        // history and alerts. UI-free and tested on Linux; the macOS-only part is the MacPeekAgent executable.
+        .target(
+            name: "AgentServiceKit",
+            dependencies: ["RemoteAgent", "RemoteCrypto", "RemoteProtocol", "MacPeekCore", "CPUPeekKit", "MemoryPeekKit", "NetPeekKit",
+                           "SensorsKit", "VitalsKit"],
+            path: "Sources/AgentServiceKit"
+        ),
+        // `macpeek-agent`: the command and the daemon launchd runs (docs/agent.md). Its commands do nothing off macOS.
+        .executableTarget(
+            name: "MacPeekAgent",
+            dependencies: ["AgentServiceKit", "RemoteAgent", "RemoteCrypto", "RemoteProtocol"],
+            path: "Sources/MacPeekAgent"
         ),
         // SwiftUI/AppKit app. macOS only (files are guarded with #if os(macOS)).
         .executableTarget(
@@ -195,6 +212,12 @@ let package = Package(
         .testTarget(name: "RemoteCryptoTests", dependencies: ["RemoteCrypto"], path: "Tests/RemoteCryptoTests"),
         .testTarget(name: "RemoteProtocolTests", dependencies: ["RemoteProtocol", "RemoteCrypto", "MacPeekCore", "PortPeekKit",
                                                        "ProcessPeekKit"], path: "Tests/RemoteProtocolTests"),
+        .testTarget(
+            name: "AgentServiceKitTests",
+            dependencies: ["AgentServiceKit", "RemoteAgent", "RemoteCrypto", "RemoteProtocol", "MacPeekCore", "CPUPeekKit",
+                           "MemoryPeekKit", "NetPeekKit", "SensorsKit", "VitalsKit"],
+            path: "Tests/AgentServiceKitTests"
+        ),
         .testTarget(
             name: "RemoteAgentTests",
             dependencies: ["RemoteAgent", "RemoteCrypto", "RemoteProtocol", "MacPeekCore", "CPUPeekKit", "MemoryPeekKit",

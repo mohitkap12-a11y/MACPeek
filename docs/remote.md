@@ -48,6 +48,10 @@ MacPeek Remote's `cloud/src/joins.ts`.
    still need **Allow actions**. It turns on **Allow from anywhere**, and Settings and a notification say so. If the
    claim cannot be sent, nothing changes on the Mac and the person can start again.
 
+**From the headless agent.** `sudo macpeek-agent login` ([agent.md](agent.md)) runs the same steps from a terminal: it
+prints the page instead of opening it, and sends `"source": "agent"` with the request (not signed; consoles only use it
+to label the request). It stores the same files in `/Library/Application Support/MacPeek Agent/`.
+
 A request lasts 30 minutes, and Remote management must be on. A Mac belongs to one account at a time; adding it to
 another one replaces it and ends the old account's sessions.
 

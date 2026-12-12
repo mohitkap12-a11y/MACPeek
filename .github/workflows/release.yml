@@ -118,6 +118,23 @@ jobs:
           spctl --assess --type open --context context:primary-signature -v "dist/MacPeek-${VERSION}.dmg"
           rm "$RUNNER_TEMP/notary.p8"
 
+      - name: Build, sign and notarize the headless agent (macpeek-agent)
+        # The binary install.sh and `macpeek-agent update` download: releases/latest/download/macpeek-agent-macos.tar.gz.
+        env:
+          SIGN_IDENTITY: ${{ secrets.DEVELOPER_ID_IDENTITY }}
+          NOTARY_KEY: ${{ secrets.NOTARY_API_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          scripts/build-agent.sh "$VERSION"
+          echo "$NOTARY_KEY" | base64 --decode > "$RUNNER_TEMP/notary.p8"
+          xcrun notarytool submit dist/macpeek-agent-notarize.zip \
+            --key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" \
+            --wait --timeout 30m
+          rm "$RUNNER_TEMP/notary.p8"
+          codesign --verify --strict -R='anchor apple generic and certificate leaf[subject.OU] = "8FD8P82XPG"' dist/agent/macpeek-agent
+
       - name: Sign update and write the feed (Sparkle)
         # Sign the final, stapled DMG, then describe it in the update feed the app reads
         # (releases/latest/download/appcast.xml always resolves to the newest stable release's feed).
@@ -196,6 +213,9 @@ jobs:
             dist/MacPeek.dmg
             dist/SHA256SUMS
             dist/appcast.xml
+            dist/macpeek-agent-macos.tar.gz
+            dist/macpeek-agent-macos.tar.gz.sha256
+            dist/macpeek-agent-${{ env.VERSION }}-macos.tar.gz
           # The version's own notes come first (env.NOTES_FILE, set with the appcast), then GitHub's list of pull requests.
           body_path: ${{ env.NOTES_FILE }}
           generate_release_notes: true
