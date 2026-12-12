@@ -273,7 +273,7 @@ extension UInt32 {
         var result: UInt32 = 0
         for shift: UInt32 in [16, 8, 0] {
             let mixed = channel(self, shift) * (1 - amount) + channel(other, shift) * amount
-            result |= UInt32(min(max(mixed.rounded(), 0), 255)) << shift
+            result |= UInt32(Swift.min(Swift.max(mixed.rounded(), 0), 255)) << shift
         }
         return result
     }
