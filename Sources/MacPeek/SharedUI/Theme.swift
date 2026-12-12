@@ -177,7 +177,7 @@ struct ThemeAccent: Identifiable, Equatable {
             return [0x3478F6, 0x34C759, 0xFF9F0A, 0xFF375F, 0x5E5CE6, 0x3478F6].map { Color(hex: $0) }
         case .plain:
             if let second { return [Color(hex: dark), Color(hex: second)] }
-            return [Color(hex: light)]
+            return [Color(light: light, dark: dark)]
         }
     }
 }
