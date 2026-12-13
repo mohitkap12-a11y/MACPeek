@@ -87,6 +87,8 @@ times in milliseconds:
 ```text
 member  = Sign_issuer("macpeek-member-v1" \n workspace id \n member id \n member key \n role \n issued)
 device  = Sign_member("macpeek-device-v1" \n workspace id \n member id \n device id \n device key \n name \n issued)
+device2 = Sign_member("macpeek-device-v2" \n workspace id \n member id \n device id \n device key \n name \n kind \n
+                      access cap \n Mac scope \n issued)
 revoked = Sign_workspace("macpeek-revocations-v1" \n workspace id \n sequence \n sorted keys joined by ",")
 claim   = Sign_Mac("macpeek-claim-v1" \n Mac key \n workspace id \n time)
 ```
@@ -94,6 +96,16 @@ claim   = Sign_Mac("macpeek-claim-v1" \n Mac key \n workspace id \n time)
 A chain is one member certificate signed by the workspace key, or two when a team admin (`owner` or `admin` role)
 certified the member with their own key; an admin cannot certify an owner, and nothing longer is accepted. Roles are
 `owner`, `admin`, `operator` and `viewer`; a viewer only reads, anyone else gets the access chosen on the Mac.
+
+**Version 2 device certificates** (MacPeek 2.1) add three signed fields. `kind` is `console` or `assistant` (an AI
+assistant: a coding agent using MacPeek Remote's MCP server, with its own key on its person's Mac). `access cap` is a
+role: the device gets the lower of it and its member's role, so an assistant capped at `viewer` never acts, whoever its
+member is; an assistant is never capped above `operator`. `Mac scope` is `*` (every Mac of the account) or the sorted,
+comma-joined ids of the Macs it may reach (an id is the hex SHA-256 of a Mac's key, as at the relay); a Mac outside the
+scope refuses the device's handshake and every request. The Mac applies, in order: the chain, the access cap, the
+scope, the access chosen on the Mac, then **Allow actions**. Version 1 certificates are unchanged. An agent that
+understands version 2 lists `device.v2` in `features` of `agent.capabilities`; MacPeek Remote does not let an assistant
+reach a Mac without it, because an older Mac would ignore the cap.
 
 ## Requests
 Inside a sealed frame is an `Envelope` (`version`, `id`, `kind`, `operation`, JSON `payload`). Reads return the Kits'

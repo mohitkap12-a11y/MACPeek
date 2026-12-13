@@ -39,6 +39,75 @@ struct TestWorkspace {
 }
 
 final class WorkspaceTests: XCTestCase {
+    private func v2(_ workspace: TestWorkspace, kind: DeviceKind = .assistant, cap: WorkspaceRole, scope: MacScope = .all,
+                    name: String = "Claude Code") throws -> DeviceCertificate {
+        try DeviceCertificate.issueV2(workspaceID: workspace.id, memberID: "m_owner", deviceID: "d_assistant",
+                                      signingKey: workspace.device.publicIdentity.signingKey, name: name, kind: kind, accessCap: cap,
+                                      macScope: scope, issuedAt: 1_700_000_000_000, memberPrivateKey: workspace.memberKey)
+    }
+
+    func testVersion2CapsTheMembersRole() throws {
+        let workspace = TestWorkspace()
+        let deviceKey = workspace.device.publicIdentity.signingKey
+        let readOnly = WorkspaceChain(members: [try workspace.member(.owner)], device: try v2(workspace, cap: .viewer))
+        XCTAssertEqual(try readOnly.verify(workspaceID: workspace.id, workspaceKey: workspace.publicKey, deviceKey: deviceKey), .viewer)
+        let acts = WorkspaceChain(members: [try workspace.member(.owner)], device: try v2(workspace, cap: .operatorRole))
+        XCTAssertEqual(try acts.verify(workspaceID: workspace.id, workspaceKey: workspace.publicKey, deviceKey: deviceKey), .operatorRole)
+        let viewer = WorkspaceChain(members: [try workspace.member(.viewer)], device: try v2(workspace, cap: .operatorRole))
+        XCTAssertEqual(try viewer.verify(workspaceID: workspace.id, workspaceKey: workspace.publicKey, deviceKey: deviceKey), .viewer,
+                       "A cap never raises a role")
+    }
+
+    func testVersion2ScopeIsCheckedAgainstTheMac() throws {
+        let workspace = TestWorkspace()
+        let deviceKey = workspace.device.publicIdentity.signingKey
+        let mac = DeviceIdentity(name: "Mac").publicIdentity.signingKey, other = DeviceIdentity(name: "Other").publicIdentity.signingKey
+        let chain = WorkspaceChain(members: [try workspace.member()],
+                                   device: try v2(workspace, cap: .viewer, scope: .macs([RelayAuth.macID(of: mac)])))
+        XCTAssertEqual(try chain.verify(workspaceID: workspace.id, workspaceKey: workspace.publicKey, deviceKey: deviceKey, macKey: mac), .viewer)
+        XCTAssertThrowsError(try chain.verify(workspaceID: workspace.id, workspaceKey: workspace.publicKey, deviceKey: deviceKey,
+                                              macKey: other)) { XCTAssertEqual($0 as? WorkspaceError, .outOfScope) }
+    }
+
+    func testVersion2FieldsAreSigned() throws {
+        let workspace = TestWorkspace()
+        let real = try v2(workspace, cap: .viewer)
+        let raised = DeviceCertificate(workspaceID: real.workspaceID, memberID: real.memberID, deviceID: real.deviceID,
+                                       signingKey: real.signingKey, name: real.name, issuedAt: real.issuedAt, signature: real.signature,
+                                       kind: .assistant, accessCap: .operatorRole, macScope: .all)
+        let stripped = DeviceCertificate(workspaceID: real.workspaceID, memberID: real.memberID, deviceID: real.deviceID,
+                                         signingKey: real.signingKey, name: real.name, issuedAt: real.issuedAt, signature: real.signature)
+        for device in [raised, stripped] {
+            XCTAssertThrowsError(try WorkspaceChain(members: [try workspace.member()], device: device)
+                .verify(workspaceID: workspace.id, workspaceKey: workspace.publicKey, deviceKey: workspace.device.publicIdentity.signingKey))
+        }
+    }
+
+    func testAssistantsCannotBeOwnersOrAdminsAndScopesMustBeMacIDs() throws {
+        let workspace = TestWorkspace()
+        XCTAssertThrowsError(try v2(workspace, cap: .admin))
+        XCTAssertThrowsError(try v2(workspace, cap: .viewer, scope: .macs(["not-a-mac-id"])))
+        XCTAssertNoThrow(try v2(workspace, kind: .console, cap: .admin))
+    }
+
+    func testVersion2RoundTripsAndVersion1DecodesUnchanged() throws {
+        let workspace = TestWorkspace()
+        let v2Certificate = try v2(workspace, cap: .viewer, scope: .macs([String(repeating: "b", count: 64), String(repeating: "a", count: 64)]))
+        XCTAssertEqual(v2Certificate.macScope, .macs([String(repeating: "a", count: 64), String(repeating: "b", count: 64)]), "Sorted")
+        XCTAssertEqual(try JSONDecoder().decode(DeviceCertificate.self, from: JSONEncoder().encode(v2Certificate)), v2Certificate)
+        let v1 = try workspace.deviceCertificate()
+        let json = try JSONEncoder().encode(v1)
+        XCTAssertFalse(String(decoding: json, as: UTF8.self).contains("accessCap"), "Version 1 stays as it was on the wire")
+        XCTAssertEqual(try JSONDecoder().decode(DeviceCertificate.self, from: json), v1)
+    }
+
+    /// The exact text MacPeek Remote's server checks (cloud/src/crypto.ts, deviceV2Message).
+    func testVersion2MessageText() throws {
+        let text = try DeviceCertificate.messageV2(workspaceID: "ws_1", memberID: "m_1", deviceID: "d_1", signingKey: Data([1, 2, 3]),
+                                                   name: "Claude Code", kind: .assistant, accessCap: .viewer, macScope: .all, issuedAt: 5)
+        XCTAssertEqual(text, "macpeek-device-v2\nws_1\nm_1\nd_1\nAQID\nClaude Code\nassistant\nviewer\n*\n5")
+    }
+
     func testChainVerifiesAndReturnsTheMemberRole() throws {
         let workspace = TestWorkspace()
         let chain = try workspace.chain(.operatorRole)

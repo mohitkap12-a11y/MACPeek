@@ -227,6 +227,18 @@ private struct Account {
         WorkspaceGrant(workspaceID: id, workspaceKey: publicKey, name: "me@example.com", chain: try chain(for: device))
     }
 
+    /// A version 2 chain: an AI assistant (or any device) capped at `cap`, reaching only `scope`.
+    func assistantChain(for device: DeviceIdentity, role: WorkspaceRole = .owner, cap: WorkspaceRole,
+                        scope: MacScope = .all) throws -> WorkspaceChain {
+        let member = try MemberCertificate.issue(workspaceID: id, memberID: "m_owner", signingKey: WorkspaceKeys.publicKey(of: memberKey),
+                                                 role: role, issuedAt: 1, issuerPrivateKey: key)
+        let certificate = try DeviceCertificate.issueV2(workspaceID: id, memberID: "m_owner", deviceID: "d_\(device.name)",
+                                                        signingKey: device.publicIdentity.signingKey, name: device.name,
+                                                        kind: .assistant, accessCap: cap, macScope: scope, issuedAt: 1,
+                                                        memberPrivateKey: memberKey)
+        return WorkspaceChain(members: [member], device: certificate)
+    }
+
     func revocations(_ sequence: Int, _ devices: [DeviceIdentity]) throws -> RevocationList {
         try RevocationList.issue(workspaceID: id, sequence: sequence, revokedKeys: devices.map(\.publicIdentity.signingKey),
                                  workspacePrivateKey: key)
@@ -447,6 +459,79 @@ final class AgentWorkspaceTests: XCTestCase {
         XCTAssertEqual(freed.kind, .error)
         let count = await harness.counter.count
         XCTAssertEqual(count, 0)
+    }
+
+    func testAgentReportsDeviceV2() async throws {
+        let harness = Harness(), account = Account()
+        try await join(harness, account)
+        let session = try await accountDevice(harness, account)
+        let capabilities = try unwrapped(try await session.send(.request(.capabilities))).body(Capabilities.self)
+        XCTAssertTrue(capabilities.supportsDeviceV2)
+    }
+
+    func testAReadOnlyAssistantNeverActsEvenForAnOwner() async throws {
+        let harness = Harness(), account = Account()
+        try await join(harness, account)
+        let identity = DeviceIdentity(name: "Claude Code")
+        let session = try await Session(harness, identity: identity,
+                                        chain: try account.assistantChain(for: identity, cap: .viewer))
+        let capabilities = try unwrapped(try await session.send(.request(.capabilities))).body(Capabilities.self)
+        XCTAssertFalse(capabilities.actionsAllowed, "Capped at viewer")
+        let ports = try unwrapped(try await session.send(.request(.ports))).body([PortInfo].self)
+        XCTAssertEqual(ports, [port], "Reads still work")
+        let code = try unwrapped(try await session.send(try .request(.freePort, body: FreePortRequest(port: port))))
+            .body(RemoteError.self).code
+        XCTAssertEqual(code, .notPermitted)
+        let count = await harness.counter.count
+        XCTAssertEqual(count, 0)
+        let entry = await harness.state.log.entries.last
+        XCTAssertEqual(entry?.actor, "Claude Code")
+    }
+
+    func testAnAssistantThatMayActStillNeedsAllowActions() async throws {
+        let request = try Envelope.request(.freePort, body: FreePortRequest(port: port))
+        let identity = DeviceIdentity(name: "Claude Code")
+
+        let allowed = Harness(), account = Account()
+        try await join(allowed, account)
+        let actor = try await Session(allowed, identity: identity, chain: try account.assistantChain(for: identity, cap: .operatorRole))
+        let result = try unwrapped(try await actor.send(request)).body(ActionResult.self).result
+        XCTAssertEqual(result, .terminated)
+
+        let off = Harness(settings: RemoteSettings(isEnabled: true, allowActions: false)), offAccount = Account()
+        try await join(off, offAccount)
+        let refused = try await Session(off, identity: identity, chain: try offAccount.assistantChain(for: identity, cap: .operatorRole))
+        let code = try unwrapped(try await refused.send(request)).body(RemoteError.self).code
+        XCTAssertEqual(code, .actionsDisabled)
+    }
+
+    func testAnAssistantCapNeverRaisesAViewer() async throws {
+        let harness = Harness(), account = Account()
+        try await join(harness, account)
+        let identity = DeviceIdentity(name: "Cursor")
+        let session = try await Session(harness, identity: identity,
+                                        chain: try account.assistantChain(for: identity, role: .viewer, cap: .operatorRole))
+        let capabilities = try unwrapped(try await session.send(.request(.capabilities))).body(Capabilities.self)
+        XCTAssertFalse(capabilities.actionsAllowed)
+    }
+
+    func testAnAssistantOutsideItsMacScopeIsRefused() async throws {
+        let identity = DeviceIdentity(name: "Cursor")
+        let elsewhere = Harness(), account = Account()
+        try await join(elsewhere, account)
+        let otherMac = RelayAuth.macID(of: DeviceIdentity(name: "Other").publicIdentity.signingKey)
+        let refused = try await Session(elsewhere, identity: identity,
+                                        chain: try account.assistantChain(for: identity, cap: .viewer, scope: .macs([otherMac])))
+        let answer = try await refused.send(.request(.capabilities))
+        XCTAssertNil(answer)
+
+        let here = Harness(), hereAccount = Account()
+        try await join(here, hereAccount)
+        let thisMac = RelayAuth.macID(of: here.macIdentity.publicIdentity.signingKey)
+        let session = try await Session(here, identity: identity,
+                                        chain: try hereAccount.assistantChain(for: identity, cap: .viewer, scope: .macs([otherMac, thisMac])))
+        let ports = try unwrapped(try await session.send(.request(.ports))).body([PortInfo].self)
+        XCTAssertEqual(ports, [port])
     }
 
     func testOtherAccountsAreRefused() async throws {

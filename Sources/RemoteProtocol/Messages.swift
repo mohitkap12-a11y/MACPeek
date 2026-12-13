@@ -193,9 +193,13 @@ public struct Capabilities: Equatable, Codable, Sendable {
     /// Whether this console may start batches right now: it may act, and the person at the Mac allows actions and
     /// installs. Nil from a MacPeek without batches.
     public let installsAllowed: Bool?
+    /// What this agent understands beyond its operations, e.g. `device.v2` (version 2 device certificates: access caps
+    /// and Mac scopes, which MacPeek Remote's AI assistants need). Nil from a MacPeek before 2.1.
+    public let features: [String]?
 
     public init(protocolVersion: Int = RemoteProtocolVersion.current, agentVersion: String, device: DeviceInfo,
-                operations: [Operation], actionsAllowed: Bool, tunnels: TunnelPolicy? = nil, installsAllowed: Bool? = nil) {
+                operations: [Operation], actionsAllowed: Bool, tunnels: TunnelPolicy? = nil, installsAllowed: Bool? = nil,
+                features: [String]? = nil) {
         self.protocolVersion = protocolVersion
         self.agentVersion = agentVersion
         self.device = device
@@ -203,7 +207,19 @@ public struct Capabilities: Equatable, Codable, Sendable {
         self.actionsAllowed = actionsAllowed
         self.tunnels = tunnels
         self.installsAllowed = installsAllowed
+        self.features = features
     }
+
+    /// Whether this agent understands version 2 device certificates.
+    public var supportsDeviceV2: Bool { features?.contains(RemoteFeature.deviceV2) ?? false }
+}
+
+/// Names in `Capabilities.features`.
+public enum RemoteFeature {
+    /// Version 2 device certificates: a kind (console or assistant), an access cap and a Mac scope, all enforced here.
+    public static let deviceV2 = "device.v2"
+    /// Everything this MacPeek understands.
+    public static let all = [deviceV2]
 }
 
 /// What the person at the Mac lets tunnels reach ("Allow tunnels"): nothing (the default), its SSH server only, SSH and
