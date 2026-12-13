@@ -3,6 +3,8 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+
+## [2.3.0] - 2026-12-13
 ### Added
 - **UpdatePeek installs updates.** **Check All** asks Software Update, Homebrew and npm at once; **Update** and **Update
   All** upgrade Homebrew formulae and apps and global npm packages as you; **Install…** and **Install All Recommended…**
