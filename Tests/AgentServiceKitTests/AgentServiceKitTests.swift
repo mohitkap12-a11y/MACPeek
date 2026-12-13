@@ -174,6 +174,8 @@ final class LaunchdJobTests: XCTestCase {
         let updater = LaunchdJob.updaterPlist(paths: paths, hour: 30)
         XCTAssertTrue(updater.contains("<integer>23</integer>"))
         XCTAssertNoThrow(try PropertyListSerialization.propertyList(from: Data(updater.utf8), format: nil))
+        XCTAssertTrue(LaunchdJob.updaterPlist(paths: paths, hour: 3, minute: 42).contains("<key>Minute</key><integer>42</integer>"))
+        XCTAssertTrue(LaunchdJob.updaterPlist(paths: paths, hour: 3, minute: 99).contains("<key>Minute</key><integer>59</integer>"))
         XCTAssertEqual(LaunchdJob.updaterPlistPath(paths), "/Library/LaunchDaemons/app.macpeek.agent.updater.plist")
     }
 
