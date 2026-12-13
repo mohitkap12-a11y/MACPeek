@@ -140,21 +140,26 @@ public final class AdminSocketServer: @unchecked Sendable {
 
     private func handle(_ fd: Int32) {
         AdminSocket.setReceiveTimeout(fd, seconds: 10)
-        if let refusal = authorize(fd) {
-            executor.log("admin: refused a connection: \(refusal)")
-            AdminSocket.send(AdminEvent.finished(.failed("Refused: \(refusal)")), on: fd)
-            return
-        }
+        let refusal = authorize(fd)
+        // Read the request even from a refused peer (nothing in it is acted on), so the answer follows the request
+        // and the peer's send never races our close.
         var buffer = Data()
         var request: AdminRequest?
         do {
             while request == nil {
-                guard let chunk = AdminSocket.read(fd) else { return }
+                guard let chunk = AdminSocket.read(fd) else { break }
                 buffer.append(chunk)
                 request = try AdminLine.decodeLines(AdminRequest.self, from: &buffer).first
             }
         } catch {
-            AdminSocket.send(AdminEvent.finished(.failed("The request was not understood.")), on: fd)
+            if refusal == nil {
+                AdminSocket.send(AdminEvent.finished(.failed("The request was not understood.")), on: fd)
+                return
+            }
+        }
+        if let refusal {
+            executor.log("admin: refused a connection: \(refusal)")
+            AdminSocket.send(AdminEvent.finished(.failed("Refused: \(refusal)")), on: fd)
             return
         }
         guard let request else { return }
@@ -302,9 +307,9 @@ public struct SocketAdminRunner: AdminRunning {
         }
         let connection = Connection(fd: fd)
         defer { connection.close() }
-        guard AdminSocket.send(AdminRequest(task: task, requestedBy: requestedBy), on: fd) else {
-            return .failed("Could not reach this Mac's admin helper.")
-        }
+        // A helper that refuses this peer answers and closes without reading, so the send can fail with EPIPE while its
+        // answer is already waiting to be read: read it before deciding the helper couldn't be reached.
+        let sent = AdminSocket.send(AdminRequest(task: task, requestedBy: requestedBy), on: fd)
         let (stream, continuation) = AsyncStream.makeStream(of: AdminEvent.self)
         let reader = Thread { [connection] in
             var buffer = Data()
@@ -323,7 +328,8 @@ public struct SocketAdminRunner: AdminRunning {
                 case .finished(let result): return result
                 }
             }
-            return Task.isCancelled ? .failed("Cancelled.") : .failed("The admin helper stopped before it finished.")
+            if Task.isCancelled { return .failed("Cancelled.") }
+            return sent ? .failed("The admin helper stopped before it finished.") : .failed("Could not reach this Mac's admin helper.")
         } onCancel: {
             connection.hangUp()
         }
