@@ -143,7 +143,7 @@ public enum AgentCommand: Equatable, Sendable {
             return "Usage: sudo macpeek-agent set KEY VALUE\n\n" + rows.joined(separator: "\n")
                 + "\n\nExamples:\n  sudo macpeek-agent set actions on\n  sudo macpeek-agent set tunnels 22,3000\n  sudo macpeek-agent set name \"Lab 3 · Bench 12\""
                 + "\n\nadmin-installs starts a small root helper that runs only macOS updates, Homebrew casks and global npm"
-                + "\npackages for batches, and nothing else. Off stops and removes it. https://remote.macpeekapp.com/agent/#admin-installs"
+                + "\npackages for batches, and nothing else. Off stops and removes it. https://macpeekapp.com/docs/remote-agent/#admin-installs"
         case "uninstall", "remove":
             return """
             Usage: sudo macpeek-agent uninstall [--purge]
