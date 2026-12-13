@@ -78,8 +78,19 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
 
     // MARK: - The button
 
+    /// What the button last showed. A repeat request (settings or appearance chatter) changes nothing, so it is skipped.
+    private var lastButtonKey: String?
+
     private func updateButton() {
         guard let button = statusItem.button else { return }
+        let key = [
+            "\(remote.isEnabled)", "\(remote.isEnabled ? remote.snapshot?.tunnels.count ?? 0 : 0)",
+            "\(settings.menuBarMetrics)", "\(settings.menuBarStyle)", button.effectiveAppearance.name.rawValue,
+            "\(monitor.latest.map { "\($0)" } ?? "")", "\(monitor.cpuTrend)",
+            "\(ThemeRuntime.shared.current.accent)",
+        ].joined(separator: "|")
+        guard key != lastButtonKey else { return }
+        lastButtonKey = key
         let enabled = remote.isEnabled
         let tunnels = enabled ? remote.snapshot?.tunnels.count ?? 0 : 0
         let metrics = settings.menuBarMetrics
@@ -97,7 +108,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
                                                 remote: enabled, appearance: button.effectiveAppearance, trend: monitor.cpuTrend)
             // Fixed width, sized for the widest possible readout, so the item (and the popover under it) never moves.
             statusItem.length = metrics.isEmpty ? NSStatusItem.squareLength : output.width + 10
-            button.image = output.image
+            button.image = MenuBarRenderer.baked(output.image)
             if !items.isEmpty { description += ". " + MenuBarReadout.spokenText(items) }
         }
         button.setAccessibilityLabel(description)

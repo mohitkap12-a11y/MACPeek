@@ -35,6 +35,30 @@ enum MenuBarRenderer {
         return Output(image: image, width: size.width)
     }
 
+    /// Draws a drawing-handler image once into a bitmap. AppKit re-runs a handler on every redraw of the status item
+    /// (and its menu-bar replicants), which re-measured and re-shaped all the text each time and held the CPU high.
+    @MainActor
+    static func baked(_ image: NSImage) -> NSImage {
+        let size = image.size
+        let scale = NSScreen.main?.backingScaleFactor ?? 2
+        guard size.width > 0, size.height > 0,
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width * scale),
+                                         pixelsHigh: Int(size.height * scale), bitsPerSample: 8, samplesPerPixel: 4,
+                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0),
+              let context = NSGraphicsContext(bitmapImageRep: rep) else { return image }
+        rep.size = size
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = context
+        image.draw(in: NSRect(origin: .zero, size: size))
+        NSGraphicsContext.restoreGraphicsState()
+        let result = NSImage(size: size)
+        result.addRepresentation(rep)
+        result.isTemplate = image.isTemplate
+        result.accessibilityDescription = image.accessibilityDescription
+        return result
+    }
+
     // MARK: - Colours
 
     /// Concrete colours for one appearance. A template draws only black at different strengths.
