@@ -4,6 +4,13 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-14
+### Fixed
+- **High CPU from the menu-bar item.** With a readout in the menu bar, MacPeek could sit near 95% of a core. macOS
+  redrew the status item over and over, and each redraw measured and shaped all its text again. The item is now drawn once
+  into an image, and MacPeek skips an update when nothing in the readout changed. Setting the appearance also no longer
+  runs when it is already set.
+
 ## [2.3.0] - 2026-12-13
 ### Added
 - **UpdatePeek installs updates.** **Check All** asks Software Update, Homebrew and npm at once; **Update** and **Update
