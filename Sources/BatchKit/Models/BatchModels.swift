@@ -73,7 +73,7 @@ public struct BatchItem: Equatable, Hashable, Codable, Sendable {
         case .brewCask: return "Homebrew cask \(name)"
         case .ollamaModel: return "Ollama model \(name)"
         case .containerImage: return "Image \(name)"
-        case .macOSUpdate: return "macOS update \(name)"
+        case .macOSUpdate: return name == AdminTask.allRecommended ? "Recommended macOS updates" : "macOS update \(name)"
         case .npmGlobal: return "npm package \(name)"
         }
     }

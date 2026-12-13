@@ -18,7 +18,7 @@ own environment:
 
 | Task | Command | Runs as |
 |---|---|---|
-| macOS update | `softwareupdate --install <label> --agree-to-license` | root |
+| macOS update | `softwareupdate --install <label> --agree-to-license`, or `--recommended` for every recommended update (item name `*recommended`) | root |
 | npm package | `npm install --global <name>@latest` (the npm in `/opt/homebrew/bin` or `/usr/local/bin`) | root |
 | Homebrew cask | `brew install\|upgrade --cask <name>` | the agent's user, with `sudo` allowed for this one command (below) |
 

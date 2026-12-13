@@ -28,7 +28,7 @@ public enum BatchValidation {
         case .containerImage:
             guard imageReference.groups(in: name) != nil else { return "“\(name)” is not an image reference." }
         case .macOSUpdate:
-            guard AdminValidation.isMacOSUpdateLabel(name) else { return "“\(name)” is not a macOS update label." }
+            guard name == AdminTask.allRecommended || AdminValidation.isMacOSUpdateLabel(name) else { return "“\(name)” is not a macOS update label." }
         case .npmGlobal:
             guard AdminValidation.isNpmPackageName(name) else { return "“\(name)” is not an npm package name." }
         }

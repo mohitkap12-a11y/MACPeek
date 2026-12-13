@@ -49,6 +49,13 @@ final class AdminPlannerTests: XCTestCase {
         XCTAssertEqual(plan?.cleanup, [])
     }
 
+    func testAllRecommendedUpdates() {
+        let plan = plan(AdminTask(kind: .macOSUpdate, name: AdminTask.allRecommended))
+        XCTAssertEqual(plan?.steps.first?.arguments, ["--install", "--recommended", "--agree-to-license"])
+        XCTAssertNil(self.plan(AdminTask(kind: .macOSUpdate, name: "*all")))
+        XCTAssertFalse(AdminValidation.isMacOSUpdateLabel(AdminTask.allRecommended))
+    }
+
     func testNpmRunsTheLocatedNpmWithItsNode() {
         let plan = plan(AdminTask(kind: .npmGlobal, name: "@anthropic-ai/claude-code"))
         XCTAssertEqual(plan?.steps.first?.executable, "/usr/local/bin/npm")

@@ -17,6 +17,10 @@ public struct AdminTask: Equatable, Hashable, Codable, Sendable {
 
     public let kind: Kind
     public let name: String
+
+    /// A `macOSUpdate` name meaning every update Software Update recommends (`softwareupdate --install --recommended`).
+    /// `*` never appears in a real label.
+    public static let allRecommended = "*recommended"
     /// Only for `brewCask`: `brew upgrade` instead of `brew install`.
     public let upgrade: Bool
 
@@ -38,7 +42,7 @@ public struct AdminTask: Equatable, Hashable, Codable, Sendable {
     /// "macOS update Safari18.2", "npm package typescript (as administrator)".
     public var title: String {
         switch kind {
-        case .macOSUpdate: return "macOS update \(name)"
+        case .macOSUpdate: return name == Self.allRecommended ? "Recommended macOS updates" : "macOS update \(name)"
         case .npmGlobal: return "npm package \(name)"
         case .brewCask: return "Homebrew cask \(name)"
         }
@@ -51,7 +55,7 @@ public enum AdminValidation {
     public static func problem(with task: AdminTask) -> String? {
         switch task.kind {
         case .macOSUpdate:
-            guard isMacOSUpdateLabel(task.name) else { return "“\(task.name)” is not a macOS update label." }
+            guard task.name == AdminTask.allRecommended || isMacOSUpdateLabel(task.name) else { return "“\(task.name)” is not a macOS update label." }
             guard !task.upgrade else { return "A macOS update has no upgrade option." }
         case .npmGlobal:
             guard isNpmPackageName(task.name) else { return "“\(task.name)” is not an npm package name." }

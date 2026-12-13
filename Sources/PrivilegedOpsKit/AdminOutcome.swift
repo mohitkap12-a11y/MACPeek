@@ -22,6 +22,9 @@ public enum AdminOutcome {
                 || text.contains("requires a password") {
                 return "macOS asks a volume owner's password for this update (Apple silicon). Install it in System Settings ▸ Software Update on that Mac."
             }
+            if task.name == AdminTask.allRecommended, text.contains("no updates are available") || text.contains("no new software available") {
+                return "Software Update found nothing to install."
+            }
             if text.contains("no such update") || text.contains("not found") || text.contains("no updates are available") {
                 return "macOS lists no update named “\(task.name)” now. It may already be installed."
             }

@@ -59,7 +59,8 @@ public enum AdminPlanner {
         guard AdminValidation.isUserName(user) else { return .failure(AdminRefusal("The agent has no valid user to run as.")) }
         switch task.kind {
         case .macOSUpdate:
-            let step = AdminStep(executable: "/usr/sbin/softwareupdate", arguments: ["--install", task.name, "--agree-to-license"],
+            let which = task.name == AdminTask.allRecommended ? ["--recommended"] : [task.name]
+            let step = AdminStep(executable: "/usr/sbin/softwareupdate", arguments: ["--install"] + which + ["--agree-to-license"],
                                  environment: ["PATH": systemPath, "HOME": "/var/root"], timeout: 4 * 3600,
                                  summary: "Installing with Software Update")
             return .success(AdminPlan(steps: [step], sudoWindowUser: nil, cleanup: []))
