@@ -39,6 +39,9 @@ public actor AgentState {
     /// The connections that are tunnels now, by connection id.
     private var tunnels: [UUID: OpenTunnel] = [:]
 
+    /// The key's fingerprint as Bonjour advertises it: 16 lowercase hex digits, no spaces ("7f3a91c20be844d1").
+    public nonisolated var bonjourFingerprint: String { identity.publicIdentity.fingerprint.replacingOccurrences(of: " ", with: "") }
+
     public init(identity: DeviceIdentity, store: AgentStoring, settings: RemoteSettings = RemoteSettings(),
                 clock: @escaping @Sendable () -> Date = { Date() }) {
         self.identity = identity

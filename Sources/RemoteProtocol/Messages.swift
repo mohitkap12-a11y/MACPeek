@@ -196,10 +196,13 @@ public struct Capabilities: Equatable, Codable, Sendable {
     /// What this agent understands beyond its operations, e.g. `device.v2` (version 2 device certificates: access caps
     /// and Mac scopes, which MacPeek Remote's AI assistants need). Nil from a MacPeek before 2.1.
     public let features: [String]?
+    /// What runs on the Mac (MacPeek.app or macpeek-agent) and what its person allows, whatever this console's own role,
+    /// for the console's Services list. Nil from a MacPeek before 2.1.
+    public let services: MacServices?
 
     public init(protocolVersion: Int = RemoteProtocolVersion.current, agentVersion: String, device: DeviceInfo,
                 operations: [Operation], actionsAllowed: Bool, tunnels: TunnelPolicy? = nil, installsAllowed: Bool? = nil,
-                features: [String]? = nil) {
+                features: [String]? = nil, services: MacServices? = nil) {
         self.protocolVersion = protocolVersion
         self.agentVersion = agentVersion
         self.device = device
@@ -208,10 +211,46 @@ public struct Capabilities: Equatable, Codable, Sendable {
         self.tunnels = tunnels
         self.installsAllowed = installsAllowed
         self.features = features
+        self.services = services
     }
 
     /// Whether this agent understands version 2 device certificates.
     public var supportsDeviceV2: Bool { features?.contains(RemoteFeature.deviceV2) ?? false }
+}
+
+/// The Mac's own switches, as its person set them (in MacPeek ▸ Settings ▸ Remote Management, or `macpeek-agent set`),
+/// and the macOS services MacPeek Remote's features lean on. Not what one console may do: that is `Capabilities`'
+/// `actionsAllowed`, `tunnels` and `installsAllowed`, which also depend on the console's role and the route.
+public struct MacServices: Equatable, Codable, Sendable {
+    /// `app` (MacPeek.app's Remote Management) or `agent` (the headless `macpeek-agent`). A string, so a later kind
+    /// never makes the whole answer unreadable.
+    public var host: String
+    public var allowActions: Bool
+    public var allowInstalls: Bool
+    public var allowFromAnywhere: Bool
+    public var tunnels: TunnelPolicy
+    /// macOS Remote Login (the SSH server that SSH and SSH tunnels reach). Nil when it could not be read.
+    public var remoteLogin: Bool?
+    /// Whether the Mac keeps vitals history and raises alerts. Nil when the host has no such switch.
+    public var history: Bool?
+    public var alerts: Bool?
+
+    public static let app = "app"
+    public static let agent = "agent"
+
+    public init(host: String, allowActions: Bool, allowInstalls: Bool, allowFromAnywhere: Bool, tunnels: TunnelPolicy,
+                remoteLogin: Bool? = nil, history: Bool? = nil, alerts: Bool? = nil) {
+        self.host = host
+        self.allowActions = allowActions
+        self.allowInstalls = allowInstalls
+        self.allowFromAnywhere = allowFromAnywhere
+        self.tunnels = tunnels
+        self.remoteLogin = remoteLogin
+        self.history = history
+        self.alerts = alerts
+    }
+
+    public var isAgent: Bool { host == Self.agent }
 }
 
 /// Names in `Capabilities.features`.

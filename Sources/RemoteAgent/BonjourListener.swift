@@ -9,6 +9,8 @@ import Network
 /// RemoteCrypto, the same way they will be through the relay.
 public final class BonjourListener: @unchecked Sendable {
     public static let serviceType = "_macpeek._tcp"
+    /// The TXT record key holding the Mac's key fingerprint (`AgentState.bonjourFingerprint`).
+    public static let fingerprintKey = "fp"
 
     public enum Status: Equatable, Sendable {
         case stopped
@@ -20,6 +22,7 @@ public final class BonjourListener: @unchecked Sendable {
     private let state: AgentState
     private let handler: RequestHandler
     private let name: String
+    private let fingerprint: String
     private let queue = DispatchQueue(label: "MacPeek.RemoteAgent.Listener")
     private let onStatus: @Sendable (Status) -> Void
     private var listener: NWListener?
@@ -33,6 +36,7 @@ public final class BonjourListener: @unchecked Sendable {
         self.state = state
         self.handler = handler
         self.name = name
+        self.fingerprint = state.bonjourFingerprint
         self.onStatus = onStatus
     }
 
@@ -64,7 +68,10 @@ public final class BonjourListener: @unchecked Sendable {
             let parameters = NWParameters.tcp
             parameters.includePeerToPeer = false
             let listener = try NWListener(using: parameters)
-            listener.service = NWListener.Service(name: name, type: Self.serviceType)
+            // The key's fingerprint, so a console finds this Mac by its key whatever name Bonjour gave it (a second
+            // listener on the same Mac, or another Mac with the same name, gets "Name (2)").
+            listener.service = NWListener.Service(name: name, type: Self.serviceType, domain: nil,
+                                                  txtRecord: NWTXTRecord([Self.fingerprintKey: fingerprint]))
             listener.stateUpdateHandler = { [weak self, weak listener] state in
                 guard let self else { return }
                 switch state {

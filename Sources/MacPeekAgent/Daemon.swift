@@ -23,6 +23,8 @@ final class Daemon: @unchecked Sendable {
     private var network: NetworkWatcher?
     private var vitals: HeadlessVitals?
     private var listenerStatus: BonjourListener.Status = .stopped
+    /// Whether `listener` was started (`updateListener`).
+    private var listening = false
     private var relayStatus: RelayClient.Status = .off
     private var snapshot: AgentState.Snapshot?
     private var lastError: String?
@@ -77,7 +79,12 @@ final class Daemon: @unchecked Sendable {
             do { return try await vitals.recentAlerts() }
             catch HeadlessVitalsError.off(let message) { throw RemoteError(.unavailable, message) }
         }
-        let handler = RequestHandler(readers: readers, actions: .system(), agentVersion: "agent \(AgentBuild.version)")
+        readers.historyAndAlerts = { [weak self] in
+            guard let self else { return nil }
+            return self.queue.sync { (history: self.config.history, alerts: self.config.alerts) }
+        }
+        let handler = RequestHandler(readers: readers, actions: .system(), agentVersion: "agent \(AgentBuild.version)",
+                                     host: MacServices.agent)
         self.handler = handler
 
         await state.setOnChange { [weak self] in self?.queue.async { self?.changed() } }
@@ -88,8 +95,9 @@ final class Daemon: @unchecked Sendable {
                 self?.writeStatus()
             }
         }
+        // Started once the Mac is in an account (`updateListener`): a logged-out agent stays off the network, so it never
+        // takes the Mac's Bonjour name from MacPeek.app's own Remote management.
         self.listener = listener
-        listener.start()
         let network = NetworkWatcher { [weak self] summary in
             self?.queue.async { self?.networkChanged(summary) }
         }
@@ -106,7 +114,7 @@ final class Daemon: @unchecked Sendable {
             source.resume()
             signals.append(source)
         }
-        log("running: \(name) is listening on the local network")
+        log("running as \(name)")
         // Runs until a signal ends the process.
         while true { try? await Task.sleep(nanoseconds: 3_600_000_000_000) }
     }
@@ -120,9 +128,26 @@ final class Daemon: @unchecked Sendable {
             self.queue.async {
                 let before = self.snapshot?.membership?.workspaceID
                 self.snapshot = snapshot
+                self.updateListener()
                 self.updateRelay(movedFrom: before)
                 self.writeStatus()
             }
+        }
+    }
+
+    /// Listens on the local network only while the Mac is in an account. Out of one, no console can use it, and its
+    /// Bonjour name would push MacPeek.app's listener (if that is on) to "Name (2)", where consoles never look.
+    private func updateListener() {
+        guard let listener else { return }
+        let inAccount = snapshot?.membership != nil
+        if inAccount, !listening {
+            listening = true
+            listener.start()
+            log("in an account: listening on the local network")
+        } else if !inAccount, listening {
+            listening = false
+            listener.stop()
+            log("not in an account: stopped listening on the local network (sudo macpeek-agent login)")
         }
     }
 
@@ -207,7 +232,7 @@ final class Daemon: @unchecked Sendable {
         switch listenerStatus {
         case .listening(let p): listener = "listening"; port = Int(p)
         case .starting: listener = "starting"
-        case .stopped: listener = "stopped"
+        case .stopped: listener = snapshot?.membership == nil ? "idle: not in an account" : "stopped"
         case .failed(let reason): listener = "failed: \(reason)"
         }
         if stopping { listener = "stopped" }
