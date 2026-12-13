@@ -125,6 +125,7 @@ public final class AdminSocketServer: @unchecked Sendable {
                 if errno == EINTR { continue }
                 return
             }
+            AdminSocket.ignoreBrokenPipe(connection)
             handle(connection)
             close(connection)
         }
@@ -256,13 +257,20 @@ public enum AdminSocket {
         }
     }
 
+    /// Writing to a peer that hung up must fail with EPIPE, not kill the process. Linux passes MSG_NOSIGNAL per send.
+    static func ignoreBrokenPipe(_ fd: Int32) {
+        #if canImport(Darwin)
+        var on: Int32 = 1
+        _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        #endif
+    }
+
     /// Connects to the helper; -1 when it isn't there.
     static func connect(_ path: String) -> Int32 {
         let fd = socket(AF_UNIX, streamType, 0)
         guard fd >= 0 else { return -1 }
+        ignoreBrokenPipe(fd)
         #if canImport(Darwin)
-        var on: Int32 = 1
-        _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
         let result = withAddress(path) { Darwin.connect(fd, $0, $1) }
         #else
         let result = withAddress(path) { Glibc.connect(fd, $0, $1) }
