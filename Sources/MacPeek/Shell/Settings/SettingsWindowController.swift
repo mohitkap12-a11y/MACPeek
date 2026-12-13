@@ -37,7 +37,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .history: return "The last 24 hours of readings, kept on this Mac."
         case .processes: return "How process lists are grouped and how quitting works."
         case .remote: return "Let MacPeek Remote see, and if you allow, act on this Mac."
-        case .updates: return "How MacPeek keeps itself up to date."
+        case .updates: return "How MacPeek keeps itself, and your apps, up to date."
         case .privacy: return "What MacPeek reads, and what it never sends."
         }
     }
@@ -68,7 +68,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .history: return ["24 hours", "chart", "delete"]
         case .processes: return ["kill", "quit", "helper", "group", "confirm"]
         case .remote: return ["account", "relay", "tunnel", "ssh", "anywhere", "permissions", "actions", "installs", "fingerprint"]
-        case .updates: return ["sparkle", "version", "preview", "beta"]
+        case .updates: return ["sparkle", "version", "preview", "beta", "updatepeek", "administrator", "admin", "password", "homebrew", "npm", "macos"]
         case .privacy: return ["telemetry", "network", "data"]
         }
     }

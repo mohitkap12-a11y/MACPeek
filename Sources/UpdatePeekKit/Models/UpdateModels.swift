@@ -83,14 +83,19 @@ public struct MacOSUpdate: Identifiable, Equatable, Codable, Sendable {
     /// nil = not reported.
     public let isRecommended: Bool?
     public let requiresRestart: Bool?
+    /// The label `softwareupdate --install` takes ("macOS Sonoma 14.4.1-23E224"). Only `softwareupdate --list` reports it;
+    /// nil for updates read from macOS's own record, which can still be installed with "every recommended update".
+    public let label: String?
 
     public var id: String { "\(name)|\(version ?? "")" }
 
-    public init(name: String, version: String? = nil, isRecommended: Bool? = nil, requiresRestart: Bool? = nil) {
+    public init(name: String, version: String? = nil, isRecommended: Bool? = nil, requiresRestart: Bool? = nil,
+                label: String? = nil) {
         self.name = name
         self.version = version.flatMap { $0.isEmpty ? nil : $0 }
         self.isRecommended = isRecommended
         self.requiresRestart = requiresRestart
+        self.label = label.flatMap { $0.isEmpty ? nil : $0 }
     }
 }
 

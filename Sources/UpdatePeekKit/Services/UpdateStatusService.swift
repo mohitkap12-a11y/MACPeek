@@ -172,7 +172,7 @@ public struct NpmGlobalInstaller: NpmInstalling {
 /// Decides which actions exist for an item. Nothing here runs a command.
 public enum UpdateActions {
     /// Package names Homebrew can have: letters, digits and `@ . _ + - /`; never starting with `-` (option injection).
-    static func isValidPackageName(_ name: String) -> Bool {
+    public static func isValidPackageName(_ name: String) -> Bool {
         guard let first = name.unicodeScalars.first, first != "-", name.count <= 200 else { return false }
         return name.unicodeScalars.allSatisfy { scalar in
             (scalar.value < 128 && (CharacterSet.alphanumerics.contains(scalar) || "@._+-/".unicodeScalars.contains(scalar)))
@@ -256,6 +256,14 @@ public struct UpdateStatusService: Sendable {
         self.npmInstaller = npmInstaller
         self.macOSRecord = macOSRecord
         self.macOSChecker = macOSChecker
+    }
+
+    /// The real thing: Homebrew and npm in their standard places, macOS's own record and `softwareupdate`.
+    public static func system() -> UpdateStatusService {
+        let brew = StandardHomebrewLocator(), npm = StandardNpmLocator()
+        return UpdateStatusService(os: SystemOperatingSystem(), locator: brew, homebrew: BrewOutdatedChecker(locator: brew),
+                                   npmLocator: npm, npm: NpmOutdatedChecker(locator: npm), npmInstaller: NpmGlobalInstaller(locator: npm),
+                                   macOSRecord: PreferencesSoftwareUpdateRecord(), macOSChecker: SoftwareUpdateChecker())
     }
 
     public func operatingSystem() -> OperatingSystemInfo { os.current() }

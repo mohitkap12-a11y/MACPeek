@@ -82,6 +82,9 @@ final class AppSettings: ObservableObject {
     }
     /// Process lists group an app's helper processes (browser tabs, Electron helpers) under the app.
     @Published var groupAppHelpers: Bool { didSet { defaults.set(groupAppHelpers, forKey: "groupAppHelpers") } }
+    /// UpdatePeek may install updates that need administrator rights (macOS updates, casks whose installer uses sudo,
+    /// npm packages in a root-owned folder), each time with macOS's own password dialog. Off: it shows the command instead.
+    @Published var updatePeekAdminInstalls: Bool { didSet { defaults.set(updatePeekAdminInstalls, forKey: "updatePeek.adminInstalls") } }
     @Published private(set) var launchAtLogin: Bool
     @Published var launchAtLoginError: String?
 
@@ -115,6 +118,7 @@ final class AppSettings: ObservableObject {
             menuBarStyle = style
         }
         groupAppHelpers = defaults.object(forKey: "groupAppHelpers") as? Bool ?? true
+        updatePeekAdminInstalls = defaults.object(forKey: "updatePeek.adminInstalls") as? Bool ?? true
         launchAtLogin = SMAppService.mainApp.status == .enabled
         applyTheme()
     }

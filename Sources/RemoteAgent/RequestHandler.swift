@@ -16,6 +16,7 @@ import RemoteProtocol
 import VitalsKit
 import SensorsKit
 import BatchKit
+import UpdatePeekKit
 
 /// Where the agent's answers come from. `system()` uses the same readers as MacPeek's own utilities; tests pass fakes.
 public struct AgentReaders: Sendable {
@@ -55,6 +56,10 @@ public struct AgentReaders: Sendable {
     public var historyAndAlerts: @Sendable () async -> (history: Bool, alerts: Bool)? = { nil }
     /// Whether macOS Remote Login (sshd) is on. Nil when it cannot be read.
     public var remoteLogin: @Sendable () -> Bool? = { RemoteLogin.isOn() }
+    /// What is out of date (UpdatePeek): answers at once, checking in the background. `refresh` asks for a new check.
+    public var updates: @Sendable (_ refresh: Bool) async throws -> UpdatesSnapshot = { _ in
+        throw RemoteError(.unavailable, "This Mac does not report that.")
+    }
 
     public init(device: @escaping @Sendable () -> DeviceInfo, cpuTopology: @escaping @Sendable () -> CPUTopology,
                 cpuSnapshot: @escaping @Sendable () throws -> CPUSnapshot, memory: @escaping @Sendable () throws -> MemoryStats,
@@ -128,7 +133,7 @@ public struct AgentReaders: Sendable {
             let (snapshot, state) = try await SystemModelReader(usage: usage, gpu: SystemGPUReader()).snapshot(previous: previous)
             return (snapshot, state)
         }
-        return AgentReaders(device: { device.read() }, cpuTopology: { cpu.topology() }, cpuSnapshot: { try cpu.snapshot() },
+        var readers = AgentReaders(device: { device.read() }, cpuTopology: { cpu.topology() }, cpuSnapshot: { try cpu.snapshot() },
                             memory: { try memory.read() }, processUsage: { try usage.read(isCancelled: { false }) },
                             volumes: { try volumes.read() }, networkCounters: { try counters.read() },
                             networkSnapshot: { try await network.snapshot() }, ports: { try await ports.scan() },
@@ -143,7 +148,12 @@ public struct AgentReaders: Sendable {
                             gpu: { try await gpu.read() },
                             models: { try await models.read() }, modelLibrary: { await SystemModelLibrary().library() },
                             volumeIO: { try volumeIO.read() })
+        readers.updates = { refresh in await AgentReaders.updatesMonitor.snapshot(refresh: refresh) }
+        return readers
     }
+
+    /// One monitor for the whole process, so every console shares one check.
+    static let updatesMonitor = UpdatesMonitor(service: .system())
 }
 
 /// How the agent carries out actions. `system()` uses MacPeek's safe-termination services, which re-check the target
@@ -312,6 +322,9 @@ public struct RequestHandler: Sendable {
             let count = min(max(body.maximumCount, 1), 1_440)
             return try request.response(try await readers.vitalsHistory(body.since, count))
         case .alerts: return try request.response(try await readers.alerts())
+        case .updates:
+            let body = (try? request.body(UpdatesRequest.self)) ?? UpdatesRequest()
+            return try request.response(try await readers.updates(body.refresh))
         case .batchPreflight:
             let plan = try request.body(BatchPlan.self)
             if let problem = BatchValidation.problem(with: plan) { throw RemoteError(.invalidPayload, problem) }

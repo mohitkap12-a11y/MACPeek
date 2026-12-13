@@ -4,35 +4,42 @@ import UpdatePeekKit
 import PrivilegedOpsKit
 
 /// Observable state for UpdatePeek. The macOS version, what macOS's own record says about updates, and "are Homebrew and
-/// npm installed?" are cheap local reads. Everything else runs only when the user presses a button: Check now (asks Apple's
-/// update servers), Homebrew's Check, npm's Check (asks the npm registry) and an npm package's Update (after a
-/// confirmation). Checks are cancelled when the screen is left; an update that has started is not, so it is never
-/// interrupted halfway.
+/// npm installed?" are cheap local reads. Everything else runs only when the user presses a button: Check (asks Apple's
+/// update servers, Homebrew, and npm's registry), Update and Update All, and macOS's Install. Checks are cancelled when
+/// the screen is left; an update that has started is not, so it is never interrupted halfway. Updates that need
+/// administrator rights go through macOS's own password dialog, only while Settings ▸ Updates allows it.
 @MainActor
 final class UpdateStore: ObservableObject {
     @Published private(set) var operatingSystem: OperatingSystemInfo
     @Published private(set) var macOS: MacOSUpdateState
     @Published private(set) var homebrew: PackageCheckState
     @Published private(set) var npm: PackageCheckState
-    /// The npm package being updated right now (`OutdatedPackage.id`), if any.
-    @Published private(set) var updatingNpm: String?
+    /// What is being updated right now (`OutdatedPackage.id`, `MacOSUpdate.id` or `allMacOSID`), if anything.
+    @Published private(set) var updating: String?
+    /// Packages waiting their turn in Update All.
+    @Published private(set) var queued: [String] = []
+    /// How each package's last update ended, shown on its row until the list is checked again.
+    @Published private(set) var results: [String: Banner] = [:]
     @Published private(set) var npmNotice: Banner?
     @Published private(set) var homebrewNotice: Banner?
-    /// The package being updated with administrator rights right now (`OutdatedPackage.id`), if any.
-    @Published private(set) var updatingAdmin: String?
+    @Published private(set) var macOSNotice: Banner?
     /// Copyable `sudo` commands for packages npm refused to update for lack of permission, by `OutdatedPackage.id`.
     /// MacPeek never runs them. Cleared when npm is checked again.
     @Published private(set) var sudoCommands: [String: String] = [:]
 
     private let service: UpdateStatusService
+    private let upgrader: HomebrewUpgrading
+    private let settings: AppSettings
+    private var work: Task<Void, Never>?
     private var macOSTask: Task<Void, Never>?
     private var homebrewTask: Task<Void, Never>?
     private var npmTask: Task<Void, Never>?
-    private var updateTask: Task<Void, Never>?
     private var isVisible = false
 
-    init(service: UpdateStatusService) {
+    init(service: UpdateStatusService, settings: AppSettings, upgrader: HomebrewUpgrading = BrewUpgrader()) {
         self.service = service
+        self.settings = settings
+        self.upgrader = upgrader
         self.operatingSystem = service.operatingSystem()
         self.macOS = service.initialMacOSState()
         self.homebrew = service.initialHomebrewState()
@@ -72,6 +79,7 @@ final class UpdateStore: ObservableObject {
 
     func checkMacOS() {
         if case .checking = macOS { return }
+        if updating == nil { macOSNotice = macOSNotice?.kind == .success ? macOSNotice : nil }
         macOSTask?.cancel()
         macOS = .checking
         macOSTask = Task { [weak self] in
@@ -83,9 +91,11 @@ final class UpdateStore: ObservableObject {
         }
     }
 
-    func checkHomebrew() {
+    func checkHomebrew(keepingNotice: Bool = false) {
         if case .checking = homebrew { return }
         homebrewTask?.cancel()
+        if !keepingNotice { homebrewNotice = nil }
+        if !keepingNotice { results = results.filter { $0.key.hasPrefix("npm:") } }
         homebrew = .checking
         homebrewTask = Task { [weak self] in
             guard let self else { return }
@@ -100,6 +110,7 @@ final class UpdateStore: ObservableObject {
         if case .checking = npm { return }
         npmTask?.cancel()
         if !keepingNotice { npmNotice = nil }
+        if !keepingNotice { results = results.filter { !$0.key.hasPrefix("npm:") } }
         sudoCommands = [:]
         npm = .checking
         npmTask = Task { [weak self] in
@@ -111,68 +122,158 @@ final class UpdateStore: ObservableObject {
         }
     }
 
-    /// Updates one npm package to the latest version npm reported. The view asks the user to confirm first. One update at a
-    /// time; afterwards npm is asked again (if the screen is still open) so the list shows what is really left.
-    func updateNpm(_ package: OutdatedPackage) {
-        guard !isUpdating, case .checked(let report) = npm, report.packages.contains(package) else { return }
-        updatingNpm = package.id
-        npmNotice = nil
-        let known = report.packages
-        let service = self.service
-        updateTask = Task { [weak self] in
-            let outcome = await service.updateNpmPackage(package, among: known)
-            guard let self else { return }
-            self.updatingNpm = nil
-            switch outcome {
-            case .installed:
-                self.npmNotice = Banner(kind: .success, text: "Updated \(package.name). Checking npm again…")
-                if self.isVisible {
-                    self.checkNpm(keepingNotice: true)
-                } else {
-                    self.npm = self.service.initialNpmState()
-                }
-            case .failed(let message):
-                Log.updatePeek.error("npm update failed")
-                self.npmNotice = Banner(kind: .error, text: message)
-            case .needsAdministrator(let command):
-                self.sudoCommands[package.id] = command
-                self.npmNotice = Banner(kind: .error, text: NpmGlobalInstaller.permissionMessage)
-            }
+    /// Whether UpdatePeek may use administrator rights (Settings ▸ Updates), each time through macOS's password dialog.
+    var allowsAdministrator: Bool { settings.updatePeekAdminInstalls }
+
+    /// Whether an update of any kind is running or waiting (one at a time).
+    var isUpdating: Bool { updating != nil || !queued.isEmpty }
+
+    /// Updates one package. Homebrew packages run `brew upgrade` as you; a cask whose installer asks for a password then
+    /// goes to macOS's password dialog, if Settings allows it. npm packages run `npm install -g` as you (the view asks first).
+    func update(_ package: OutdatedPackage) {
+        guard !isUpdating else { return }
+        queued = [package.id]
+        work = Task { [weak self] in
+            await self?.run([package])
         }
     }
 
-    /// Whether an update of any kind is running (one at a time).
-    var isUpdating: Bool { updatingNpm != nil || updatingAdmin != nil }
-
-    /// Updates a cask, or an npm package npm refused for lack of permission, with administrator rights: macOS asks for the
-    /// password in its own dialog (`AdminUpdates`). The view asks the user to confirm first.
-    func updateAsAdministrator(_ package: OutdatedPackage) {
+    /// Updates every outdated package in one list, one after another. Stops nothing on a failure: each row says how it ended.
+    func updateAll(_ kind: PackageGroup) {
         guard !isUpdating else { return }
-        let state = package.kind == .npm ? npm : homebrew
-        guard case .checked(let report) = state, let task = AdminUpdates.task(for: package, among: report.packages) else { return }
-        updatingAdmin = package.id
-        setNotice(nil, for: package)
-        updateTask = Task { [weak self] in
+        let packages = kind == .homebrew ? Self.packages(homebrew) : Self.packages(npm)
+        guard !packages.isEmpty else { return }
+        queued = packages.map(\.id)
+        work = Task { [weak self] in
+            await self?.run(packages)
+        }
+    }
+
+    enum PackageGroup { case homebrew, npm }
+
+    private func run(_ packages: [OutdatedPackage]) async {
+        var updated = 0, failed: [String] = []
+        for package in packages {
+            guard !Task.isCancelled else { break }
+            queued.removeAll { $0 == package.id }
+            updating = package.id
+            results[package.id] = nil
+            let result = await perform(package)
+            results[package.id] = result
+            updating = nil
+            if result.kind == .success { updated += 1 } else { failed.append(package.name) }
+        }
+        queued = []
+        let group: PackageGroup = packages.first?.kind == .npm ? .npm : .homebrew
+        if packages.count > 1 {
+            let text = failed.isEmpty
+                ? "Updated \(updated) package\(updated == 1 ? "" : "s")."
+                : "Updated \(updated) of \(packages.count). Not updated: \(failed.joined(separator: ", "))."
+            setNotice(Banner(kind: failed.isEmpty ? .success : .error, text: text), for: group)
+        }
+        if updated > 0 { recheck(group) }
+    }
+
+    private func perform(_ package: OutdatedPackage) async -> Banner {
+        let known = package.kind == .npm ? Self.packages(npm) : Self.packages(homebrew)
+        guard known.contains(package) else { return Banner(kind: .error, text: "Check again first.") }
+        if package.kind == .npm {
+            switch await service.updateNpmPackage(package, among: known) {
+            case .installed: return Banner(kind: .success, text: "Updated to \(package.currentVersion).")
+            case .failed(let message): return Banner(kind: .error, text: message)
+            case .needsAdministrator(let command):
+                sudoCommands[package.id] = command
+                return Banner(kind: .error, text: allowsAdministrator
+                    ? "npm needs administrator rights for this package. Use Update as Administrator…, or copy the command."
+                    : NpmGlobalInstaller.permissionMessage)
+            }
+        }
+        switch await upgrader.upgrade(package) {
+        case .upgraded: return Banner(kind: .success, text: "Updated to \(package.currentVersion).")
+        case .failed(let message): return Banner(kind: .error, text: message)
+        case .needsPassword:
+            guard allowsAdministrator, let task = AdminUpdates.task(for: package, among: known) else {
+                return Banner(kind: .error, text: "Its installer needs your password. Turn on “Install updates that need your password” in Settings ▸ Updates, or run brew upgrade --cask \(package.name) in Terminal.")
+            }
+            return Self.banner(await AdminUpdates.run(task), success: "Updated to \(package.currentVersion).")
+        }
+    }
+
+    /// An npm package npm refused for lack of permission, with administrator rights (the view asks first, and macOS asks
+    /// for the password).
+    func updateAsAdministrator(_ package: OutdatedPackage) {
+        guard !isUpdating, allowsAdministrator, let task = AdminUpdates.task(for: package, among: Self.packages(npm)) else { return }
+        updating = package.id
+        results[package.id] = nil
+        work = Task { [weak self] in
             let result = await AdminUpdates.run(task)
             guard let self else { return }
-            self.updatingAdmin = nil
+            self.updating = nil
+            self.results[package.id] = Self.banner(result, success: "Updated to \(package.currentVersion) as administrator.")
             if result.ok {
                 self.sudoCommands[package.id] = nil
-                self.setNotice(Banner(kind: .success, text: "Updated \(package.name) as administrator. Checking again…"), for: package)
-                if package.kind == .npm {
-                    if self.isVisible { self.checkNpm(keepingNotice: true) } else { self.npm = self.service.initialNpmState() }
-                } else {
-                    if self.isVisible { self.checkHomebrew() } else { self.homebrew = self.service.initialHomebrewState() }
-                }
-            } else {
-                Log.updatePeek.error("administrator update failed")
-                self.setNotice(Banner(kind: .error, text: result.message), for: package)
+                self.recheck(.npm)
             }
         }
     }
 
-    private func setNotice(_ banner: Banner?, for package: OutdatedPackage) {
-        if package.kind == .npm { npmNotice = banner } else { homebrewNotice = banner }
+    /// Installs one macOS update (by the label softwareupdate listed), or every recommended one with `nil`. Administrator
+    /// rights, through macOS's password dialog; the view asks first.
+    func installMacOS(_ update: MacOSUpdate?) {
+        guard !isUpdating, allowsAdministrator else { return }
+        let task: AdminTask
+        if let update {
+            guard let found = MacOSInstall.task(for: update) else { return }
+            task = found
+        } else {
+            task = MacOSInstall.allRecommended
+        }
+        let id = update?.id ?? Self.allMacOSID
+        updating = id
+        macOSNotice = nil
+        work = Task { [weak self] in
+            let result = await AdminUpdates.run(task)
+            guard let self else { return }
+            self.updating = nil
+            self.macOSNotice = Self.banner(result, success: result.message)
+            if result.ok, self.isVisible { self.checkMacOS() }
+        }
+    }
+
+    static let allMacOSID = "macOS:all"
+
+    private static func banner(_ result: AdminResult, success: String) -> Banner {
+        result.ok ? Banner(kind: .success, text: success) : Banner(kind: .error, text: result.message)
+    }
+
+    private func recheck(_ group: PackageGroup) {
+        switch group {
+        case .npm: if isVisible { checkNpm(keepingNotice: true) } else { npm = service.initialNpmState() }
+        case .homebrew: if isVisible { checkHomebrew(keepingNotice: true) } else { homebrew = service.initialHomebrewState() }
+        }
+    }
+
+    private func setNotice(_ banner: Banner?, for group: PackageGroup) {
+        if group == .npm { npmNotice = banner } else { homebrewNotice = banner }
+    }
+
+    static func packages(_ state: PackageCheckState) -> [OutdatedPackage] {
+        if case .checked(let report) = state { return report.packages }
+        return []
+    }
+
+    /// Everything known to be out of date now: for the summary at the top.
+    var outdatedCount: Int {
+        var count = Self.packages(homebrew).count + Self.packages(npm).count
+        if case .known(let report) = macOS { count += report.updates.count }
+        return count
+    }
+
+    /// Asks macOS, Homebrew and npm at once.
+    func checkAll() {
+        checkMacOS()
+        if homebrew != .notInstalled { checkHomebrew() }
+        if npm != .notInstalled { checkNpm() }
     }
 
     func cancel() {

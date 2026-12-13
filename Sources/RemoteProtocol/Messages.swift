@@ -6,6 +6,7 @@ import ContainerPeekKit
 import RemoteCrypto
 import BatchKit
 import ModelPeekKit
+import UpdatePeekKit
 
 /// What a MacPeek Remote console and a Mac's agent say to each other. Version 2 (accounts) only adds: the envelope
 /// stays at version 1, so older consoles and agents keep talking, and an agent that speaks version 2 lists the
@@ -96,12 +97,16 @@ public struct Operation: RawRepresentable, Hashable, Codable, Sendable, Expressi
     public static let batchStart: Operation = "batch.start"
     /// Stops a batch. Body: `BatchStatusRequest` with an id; answer: `[BatchStatus]`.
     public static let batchCancel: Operation = "batch.cancel"
+    /// What is out of date on the Mac: macOS updates, Homebrew and global npm packages (UpdatePeek). Body:
+    /// `UpdatesRequest`; answer: `UpdatesSnapshot`. Answers at once from the last check; a check runs in the background
+    /// when there is none younger than an hour, or on `refresh` (at most once a minute). MacPeek 2.3 and later.
+    public static let updates: Operation = "updates.snapshot"
 
     public static let reads: [Operation] = [.capabilities, .deviceInfo, .cpuTopology, .cpuSnapshot, .memoryStats, .processUsage,
                                             .diskVolumes, .networkCounters, .networkSnapshot, .ports, .processes, .sleep,
                                             .dnsConfiguration, .dnsProbe, .networkExtras, .dnsOverrides, .bluetooth,
                                             .processOrigin, .processOpenFiles, .containers, .images, .gpu, .models, .modelLibrary, .diskIO,
-                                            .sensors, .vitalsHistory, .alerts, .batchPreflight, .batchStatus]
+                                            .sensors, .vitalsHistory, .alerts, .batchPreflight, .batchStatus, .updates]
     public static let actions: [Operation] = [.freePort, .quitProcess, .containerAction, .imageRemove, .containerRun,
                                               .batchStart, .batchCancel, .modelAction]
     /// Account operations: answered by the agent itself, not gated by "Allow actions".

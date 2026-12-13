@@ -23,14 +23,14 @@ public enum SoftwareUpdateListParser {
         var pendingLabel: String?
         for line in lines {
             if line.hasPrefix("* Label:") {
-                if let label = pendingLabel { updates.append(MacOSUpdate(name: label)) }
+                if let label = pendingLabel { updates.append(MacOSUpdate(name: label, label: label)) }
                 pendingLabel = String(line.dropFirst("* Label:".count)).trimmingCharacters(in: .whitespaces)
             } else if line.hasPrefix("Title:"), let label = pendingLabel {
                 updates.append(update(label: label, details: line))
                 pendingLabel = nil
             }
         }
-        if let label = pendingLabel, !label.isEmpty { updates.append(MacOSUpdate(name: label)) }
+        if let label = pendingLabel, !label.isEmpty { updates.append(MacOSUpdate(name: label, label: label)) }
         if !updates.isEmpty { return Array(updates.prefix(50)) }
         if lines.contains(where: { $0.localizedCaseInsensitiveContains("No new software available") }) { return [] }
         throw UpdatePeekError.malformedData
@@ -44,7 +44,7 @@ public enum SoftwareUpdateListParser {
         let recommended = field("Recommended", in: details).map { $0.uppercased() == "YES" }
         let restart = field("Action", in: details).map { $0.lowercased() == "restart" }
         return MacOSUpdate(name: (title?.isEmpty == false ? title : nil) ?? label, version: version,
-                           isRecommended: recommended, requiresRestart: restart)
+                           isRecommended: recommended, requiresRestart: restart, label: String(label.prefix(200)))
     }
 
     private static func field(_ key: String, in line: String, endingAt end: String.Index? = nil) -> String? {
