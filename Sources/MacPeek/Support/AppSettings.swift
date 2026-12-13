@@ -161,7 +161,8 @@ final class AppSettings: ObservableObject {
             ThemeRuntime.shared.current = config
             themeIdentity &+= 1
         }
-        NSApp.appearance = resolvedAppearance.nsAppearance
+        let appearance = resolvedAppearance.nsAppearance
+        if NSApp.appearance?.name != appearance?.name { NSApp.appearance = appearance }
     }
 
     /// Turns one reading on or off. New readings go at the end; the person can reorder them.
