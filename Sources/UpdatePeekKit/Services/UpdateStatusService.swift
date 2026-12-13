@@ -172,7 +172,7 @@ public struct NpmGlobalInstaller: NpmInstalling {
 /// Decides which actions exist for an item. Nothing here runs a command.
 public enum UpdateActions {
     /// Package names Homebrew can have: letters, digits and `@ . _ + - /`; never starting with `-` (option injection).
-    static func isValidPackageName(_ name: String) -> Bool {
+    public static func isValidPackageName(_ name: String) -> Bool {
         guard let first = name.unicodeScalars.first, first != "-", name.count <= 200 else { return false }
         return name.unicodeScalars.allSatisfy { scalar in
             (scalar.value < 128 && (CharacterSet.alphanumerics.contains(scalar) || "@._+-/".unicodeScalars.contains(scalar)))
