@@ -158,7 +158,7 @@ public actor AgentState {
     /// Who this is and what it may do: a device of this Mac's account, its chain checked against the pinned key and the
     /// newest revocation list. Checked on every handshake and every request.
     func authorize(_ identity: PublicIdentity, chain: WorkspaceChain) -> PairedConsole? {
-        guard let membership, let role = membership.role(for: identity, chain: chain) else { return nil }
+        guard let membership, let role = membership.role(for: identity, chain: chain, macKey: self.identity.publicIdentity.signingKey) else { return nil }
         return PairedConsole(identity: identity, role: role, pairedAt: membership.joinedAt,
                              lastConnected: membership.devices.first { $0.id == identity.signingKey }?.lastConnected)
     }
@@ -219,7 +219,7 @@ public actor AgentState {
         for (id, chain) in connectionChains {
             guard let key = connectionConsoles[id] else { continue }
             let identity = PublicIdentity(signingKey: key, name: "")
-            if membership.role(for: identity, chain: chain) == nil {
+            if membership.role(for: identity, chain: chain, macKey: self.identity.publicIdentity.signingKey) == nil {
                 await connections[id]?.close(reason: "This device was removed from the account.")
             }
         }

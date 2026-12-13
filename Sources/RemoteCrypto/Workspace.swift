@@ -31,6 +31,8 @@ public enum WorkspaceError: Error, Equatable, Sendable {
     case issuerMayNotCertify
     case wrongDevice
     case revoked
+    /// A version 2 device certificate that does not cover this Mac (its Mac scope lists other Macs).
+    case outOfScope
 }
 
 /// What a member may do in a workspace. A Mac applies the lower of this and the access chosen at pairing on the Mac.
@@ -44,6 +46,72 @@ public enum WorkspaceRole: String, Codable, Sendable, CaseIterable {
     public var mayAct: Bool { self != .viewer }
     /// Whether a member certificate with this role may certify other members.
     public var mayCertifyMembers: Bool { self == .owner || self == .admin }
+
+    /// Higher is more: owner 3, admin 2, operator 1, viewer 0.
+    var rank: Int {
+        switch self {
+        case .owner: return 3
+        case .admin: return 2
+        case .operatorRole: return 1
+        case .viewer: return 0
+        }
+    }
+
+    /// The lower of two roles.
+    public func capped(at cap: WorkspaceRole) -> WorkspaceRole { cap.rank < rank ? cap : self }
+}
+
+/// What a device is (version 2 device certificates). A console is a person's MacPeek Remote; an assistant is an AI
+/// assistant (a coding agent using MacPeek Remote's MCP server) with its own key, on that person's Mac.
+public enum DeviceKind: String, Codable, Sendable, CaseIterable {
+    case console
+    case assistant
+}
+
+/// The Macs a version 2 device certificate covers: every Mac in the workspace, or a list of Mac ids (the hex SHA-256 of
+/// each Mac's key, as the relay names them).
+public enum MacScope: Equatable, Codable, Sendable {
+    case all
+    case macs([String])
+
+    /// The text in the signed message: `*`, or the sorted ids joined by commas.
+    public var signedText: String {
+        switch self {
+        case .all: return "*"
+        case .macs(let ids): return ids.sorted().joined(separator: ",")
+        }
+    }
+
+    public init(signedText: String) {
+        self = signedText == "*" ? .all : .macs(signedText.isEmpty ? [] : signedText.split(separator: ",").map(String.init))
+    }
+
+    /// Whether this scope covers the Mac with this id.
+    public func contains(macID: String) -> Bool {
+        switch self {
+        case .all: return true
+        case .macs(let ids): return ids.contains(macID.lowercased())
+        }
+    }
+
+    var isWellFormed: Bool {
+        switch self {
+        case .all: return true
+        case .macs(let ids):
+            return ids.count <= 1000 && ids.allSatisfy { id in
+                id.count == 64 && id.unicodeScalars.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
+            }
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        self.init(signedText: try decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(signedText)
+    }
 }
 
 enum SignedText {
@@ -119,6 +187,15 @@ public struct DeviceCertificate: Equatable, Codable, Sendable {
     public let issuedAt: Int64
     /// By the member's key.
     public let signature: Data
+    /// Version 2 only (nil in a version 1 certificate): what the device is.
+    public let kind: DeviceKind?
+    /// Version 2 only: the most this device may do, whatever its member's role. A Mac applies the lower of the two.
+    public let accessCap: WorkspaceRole?
+    /// Version 2 only: the Macs this device may reach.
+    public let macScope: MacScope?
+
+    /// Whether this is a version 2 certificate (with a kind, an access cap and a Mac scope).
+    public var isVersion2: Bool { kind != nil }
 
     public static func message(workspaceID: String, memberID: String, deviceID: String, signingKey: Data, name: String,
                                issuedAt: Int64) throws -> String {
@@ -126,11 +203,40 @@ public struct DeviceCertificate: Equatable, Codable, Sendable {
                              String(issuedAt)])
     }
 
+    /// The version 2 text: adds the kind, the access cap and the Mac scope (macpeek-remote cloud/src/crypto.ts,
+    /// `deviceV2Message`, must match).
+    public static func messageV2(workspaceID: String, memberID: String, deviceID: String, signingKey: Data, name: String,
+                                 kind: DeviceKind, accessCap: WorkspaceRole, macScope: MacScope, issuedAt: Int64) throws -> String {
+        try SignedText.join(["macpeek-device-v2", workspaceID, memberID, deviceID, signingKey.base64EncodedString(), name,
+                             kind.rawValue, accessCap.rawValue, macScope.signedText, String(issuedAt)])
+    }
+
     public var signedMessage: String {
         get throws {
-            try Self.message(workspaceID: workspaceID, memberID: memberID, deviceID: deviceID, signingKey: signingKey, name: name,
-                             issuedAt: issuedAt)
+            if let kind {
+                guard let accessCap, let macScope else { throw WorkspaceError.invalidField }
+                return try Self.messageV2(workspaceID: workspaceID, memberID: memberID, deviceID: deviceID, signingKey: signingKey,
+                                          name: name, kind: kind, accessCap: accessCap, macScope: macScope, issuedAt: issuedAt)
+            }
+            guard accessCap == nil, macScope == nil else { throw WorkspaceError.invalidField }
+            return try Self.message(workspaceID: workspaceID, memberID: memberID, deviceID: deviceID, signingKey: signingKey, name: name,
+                                    issuedAt: issuedAt)
         }
+    }
+
+    /// Issues a version 2 certificate. An assistant may be capped at viewer or operator only, never owner or admin.
+    public static func issueV2(workspaceID: String, memberID: String, deviceID: String, signingKey: Data, name: String,
+                               kind: DeviceKind, accessCap: WorkspaceRole, macScope: MacScope, issuedAt: Int64,
+                               memberPrivateKey: Data) throws -> DeviceCertificate {
+        let name = name.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
+        guard macScope.isWellFormed else { throw WorkspaceError.invalidField }
+        if kind == .assistant, accessCap.mayCertifyMembers { throw WorkspaceError.invalidField }
+        let scope: MacScope = { if case .macs(let ids) = macScope { return .macs(Array(Set(ids)).sorted()) }; return .all }()
+        let text = try messageV2(workspaceID: workspaceID, memberID: memberID, deviceID: deviceID, signingKey: signingKey, name: name,
+                                 kind: kind, accessCap: accessCap, macScope: scope, issuedAt: issuedAt)
+        return DeviceCertificate(workspaceID: workspaceID, memberID: memberID, deviceID: deviceID, signingKey: signingKey,
+                                 name: name, issuedAt: issuedAt, signature: try SignedText.sign(text, privateKey: memberPrivateKey),
+                                 kind: kind, accessCap: accessCap, macScope: scope)
     }
 
     public static func issue(workspaceID: String, memberID: String, deviceID: String, signingKey: Data, name: String,
@@ -144,7 +250,7 @@ public struct DeviceCertificate: Equatable, Codable, Sendable {
     }
 
     public init(workspaceID: String, memberID: String, deviceID: String, signingKey: Data, name: String, issuedAt: Int64,
-                signature: Data) {
+                signature: Data, kind: DeviceKind? = nil, accessCap: WorkspaceRole? = nil, macScope: MacScope? = nil) {
         self.workspaceID = workspaceID
         self.memberID = memberID
         self.deviceID = deviceID
@@ -152,6 +258,9 @@ public struct DeviceCertificate: Equatable, Codable, Sendable {
         self.name = name
         self.issuedAt = issuedAt
         self.signature = signature
+        self.kind = kind
+        self.accessCap = accessCap
+        self.macScope = macScope
     }
 }
 
@@ -167,8 +276,19 @@ public struct WorkspaceChain: Equatable, Codable, Sendable {
     }
 
     /// Checks the chain against the workspace key a Mac pinned, for the device key that signed the handshake, and
-    /// returns the member's role. Throws if any link is wrong or any key in it is revoked.
-    public func verify(workspaceID: String, workspaceKey: Data, deviceKey: Data, revoked: Set<Data> = []) throws -> WorkspaceRole {
+    /// returns the role the device gets: its member's role, lowered to the device's access cap (version 2). With `macKey`
+    /// (the Mac doing the check), a version 2 device whose Mac scope leaves this Mac out is refused (`outOfScope`).
+    /// Throws if any link is wrong or any key in it is revoked.
+    public func verify(workspaceID: String, workspaceKey: Data, deviceKey: Data, revoked: Set<Data> = [],
+                       macKey: Data? = nil) throws -> WorkspaceRole {
+        let role = try verifyMember(workspaceID: workspaceID, workspaceKey: workspaceKey, deviceKey: deviceKey, revoked: revoked)
+        guard device.isVersion2 else { return role }
+        guard let cap = device.accessCap, let scope = device.macScope else { throw WorkspaceError.invalidField }
+        if let macKey, !scope.contains(macID: Digest.sha256Hex(macKey)) { throw WorkspaceError.outOfScope }
+        return role.capped(at: cap)
+    }
+
+    private func verifyMember(workspaceID: String, workspaceKey: Data, deviceKey: Data, revoked: Set<Data>) throws -> WorkspaceRole {
         guard !members.isEmpty else { throw WorkspaceError.invalidSignature }
         guard members.count <= 2 else { throw WorkspaceError.chainTooLong }
         var issuer = workspaceKey

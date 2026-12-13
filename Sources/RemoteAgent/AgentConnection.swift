@@ -114,10 +114,11 @@ public actor AgentConnection {
 
         case (.awaitingFinish(let handshake), .finish(let finish)):
             let membership = await state.membership
+            let macKey = state.identity.publicIdentity.signingKey
             let (channel, console, chain) = try handshake.accept(finish, trustChain: { identity, chain -> Bool in
                 // Only a device whose chain leads to the account key this Mac pinned.
                 guard let chain else { return false }
-                return membership?.role(for: identity, chain: chain) != nil
+                return membership?.role(for: identity, chain: chain, macKey: macKey) != nil
             })
             guard let chain else { throw SessionError.untrustedPeer }
             guard advance(to: .open(channel, console: console, chain: chain)) else { return }

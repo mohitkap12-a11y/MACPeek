@@ -255,7 +255,8 @@ public struct RequestHandler: Sendable {
                                                      operations: Operation.reads + Operation.actions + Operation.workspace + Operation.tunnels,
                                                      actionsAllowed: settings.allowActions && console.role.mayAct,
                                                      tunnels: console.role.mayAct ? settings.tunnels : .off,
-                                                     installsAllowed: settings.allowActions && settings.allowInstalls && console.role.mayAct))
+                                                     installsAllowed: settings.allowActions && settings.allowInstalls && console.role.mayAct,
+                                                     features: RemoteFeature.all))
         case .deviceInfo: return try request.response(readers.device())
         case .cpuTopology: return try request.response(readers.cpuTopology())
         case .cpuSnapshot: return try request.response(try readers.cpuSnapshot())

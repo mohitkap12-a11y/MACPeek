@@ -112,11 +112,13 @@ public struct WorkspaceMembership: Equatable, Codable, Sendable {
     public var revokedKeys: Set<Data> { Set(revocations?.revokedKeys ?? []) }
     public var revocationSequence: Int { revocations?.sequence ?? 0 }
 
-    /// The access a device with this chain gets here, or nil if the chain does not hold.
-    public func role(for identity: PublicIdentity, chain: WorkspaceChain) -> ConsoleRole? {
-        guard let memberRole = try? chain.verify(workspaceID: workspaceID, workspaceKey: workspaceKey,
-                                                 deviceKey: identity.signingKey, revoked: revokedKeys) else { return nil }
-        return memberRole.mayAct ? roleCap : .viewOnly
+    /// The access a device with this chain gets on the Mac whose key is `macKey`, or nil if the chain does not hold:
+    /// the lower of its member's role, its own access cap (version 2 device certificates, e.g. a read-only AI assistant)
+    /// and what the person at the Mac chose. A version 2 device whose Mac scope leaves this Mac out gets nil.
+    public func role(for identity: PublicIdentity, chain: WorkspaceChain, macKey: Data) -> ConsoleRole? {
+        guard let role = try? chain.verify(workspaceID: workspaceID, workspaceKey: workspaceKey, deviceKey: identity.signingKey,
+                                           revoked: revokedKeys, macKey: macKey) else { return nil }
+        return role.mayAct ? roleCap : .viewOnly
     }
 }
 
