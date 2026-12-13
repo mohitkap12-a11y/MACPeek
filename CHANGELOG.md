@@ -20,6 +20,10 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
   and the daily updater runs at a random minute.
 
 ### Fixed
+- An update Sparkle had downloaded to install on quit no longer waits for weeks: MacPeek runs in the menu bar and is
+  rarely quit, and Sparkle installs a waiting update before newer ones, so a Mac on 0.5.0 went to 0.6.0 before 2.0.0.
+  MacPeek now installs it once the Mac is idle for 15 minutes (with no tunnel open), or right away from Check for
+  Updates, then checks again for anything newer.
 - `macpeek-agent` no longer listens on the local network while it is not in an account. Before, a logged-out agent kept
   the Mac's Bonjour name, so after moving the Mac back to MacPeek.app's Remote Management consoles reached the agent and
   could not connect until it was uninstalled.
