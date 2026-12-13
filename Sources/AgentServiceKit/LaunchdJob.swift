@@ -47,7 +47,7 @@ public enum LaunchdJob {
         ((paths.launchDaemonPlist as NSString).deletingLastPathComponent as NSString).appendingPathComponent("\(updaterLabel).plist")
     }
 
-    public static func updaterPlist(paths: AgentPaths, hour: Int) -> String {
+    public static func updaterPlist(paths: AgentPaths, hour: Int, minute: Int = 17) -> String {
         """
         <?xml version="1.0" encoding="UTF-8"?>
         <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -61,7 +61,7 @@ public enum LaunchdJob {
             <string>--auto</string>
           </array>
           <key>StartCalendarInterval</key>
-          <dict><key>Hour</key><integer>\(max(0, min(23, hour)))</integer><key>Minute</key><integer>17</integer></dict>
+          <dict><key>Hour</key><integer>\(max(0, min(23, hour)))</integer><key>Minute</key><integer>\(max(0, min(59, minute)))</integer></dict>
           <key>ProcessType</key><string>Background</string>
           <key>StandardOutPath</key><string>\(paths.logFile)</string>
           <key>StandardErrorPath</key><string>\(paths.logFile)</string>

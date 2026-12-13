@@ -80,6 +80,35 @@ final class NewPeeksAgentTests: XCTestCase {
 
     private let allowed = RemoteSettings(isEnabled: true, allowActions: true)
 
+    func testCapabilitiesReportTheMacsOwnServices() async throws {
+        var readers = handler(Calls()).readers
+        readers.remoteLogin = { true }
+        readers.historyAndAlerts = { (history: true, alerts: false) }
+        let agent = RequestHandler(readers: readers, actions: handler(Calls()).actions, agentVersion: "agent 2.1.0", host: MacServices.agent)
+        let settings = RemoteSettings(isEnabled: true, allowActions: true, allowFromAnywhere: true, tunnels: .sshOnly, allowInstalls: false)
+        // A view-only console may do nothing, but still sees what the Mac's person turned on.
+        let capabilities = try await agent.handle(.request(.capabilities), from: console(.viewOnly), settings: settings)
+            .response.body(Capabilities.self)
+        XCTAssertFalse(capabilities.actionsAllowed)
+        XCTAssertEqual(capabilities.services, MacServices(host: "agent", allowActions: true, allowInstalls: false, allowFromAnywhere: true,
+                                                          tunnels: .sshOnly, remoteLogin: true, history: true, alerts: false))
+        XCTAssertTrue(capabilities.services?.isAgent ?? false)
+        // The app is the default host, without history and alerts switches unless it reads them.
+        let app = try await handler(Calls()).handle(.request(.capabilities), from: console(.viewOnly), settings: allowed)
+            .response.body(Capabilities.self)
+        XCTAssertEqual(app.services?.host, MacServices.app)
+        XCTAssertNil(app.services?.history)
+    }
+
+    func testRemoteLoginParsesLaunchctl() {
+        XCTAssertEqual(RemoteLogin.parse("disabled services = {\n\t\"com.openssh.sshd\" => enabled\n}"), true)
+        XCTAssertEqual(RemoteLogin.parse("\t\"com.openssh.sshd\" => disabled"), false)
+        XCTAssertEqual(RemoteLogin.parse("\t\"com.openssh.sshd\" => false"), true)
+        XCTAssertEqual(RemoteLogin.parse("\t\"com.openssh.sshd\" => true"), false)
+        XCTAssertEqual(RemoteLogin.parse("disabled services = {\n}"), false)
+        XCTAssertNil(RemoteLogin.parse(nil))
+    }
+
     func testNewReadsAreAnsweredAndAdvertised() async throws {
         let handler = handler(Calls())
         let capabilities = try await handler.handle(.request(.capabilities), from: console(.viewOnly), settings: allowed)

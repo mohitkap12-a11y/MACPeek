@@ -3,11 +3,30 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+
+## [2.1.0] - 2026-12-13
 ### Added
 - **Version 2 device certificates** for MacPeek Remote's AI assistants ([docs/remote.md](docs/remote.md#certificates)):
   a device can carry its own access cap (read only, or view and act) and the Macs it may reach, both checked on this Mac
   for every request, in the MacPeek app and in `macpeek-agent`. `agent.capabilities` lists `device.v2` in a new
   `features` field. Version 1 certificates and older consoles are unchanged.
+- `agent.capabilities` has a `services` field: whether the Mac runs MacPeek.app or `macpeek-agent`, its own Allow
+  actions, installs, from anywhere and tunnels switches, macOS Remote Login, and history and alerts. MacPeek Remote shows
+  them in a Mac's Services list. Older consoles ignore it.
+- Bonjour adverts carry the Mac's key fingerprint (TXT `fp`), so MacPeek Remote finds a Mac by its key, not its name.
+
+### Changed
+- `macpeek-agent update` checks the version at `macpeekapp.com/agent/latest.json` instead of GitHub's rate-limited API,
+  and the daily updater runs at a random minute.
+
+### Fixed
+- An update Sparkle had downloaded to install on quit no longer waits for weeks: MacPeek runs in the menu bar and is
+  rarely quit, and Sparkle installs a waiting update before newer ones, so a Mac on 0.5.0 went to 0.6.0 before 2.0.0.
+  MacPeek now installs it once the Mac is idle for 15 minutes (with no tunnel open), or right away from Check for
+  Updates, then checks again for anything newer.
+- `macpeek-agent` no longer listens on the local network while it is not in an account. Before, a logged-out agent kept
+  the Mac's Bonjour name, so after moving the Mac back to MacPeek.app's Remote Management consoles reached the agent and
+  could not connect until it was uninstalled.
 
 ## [2.0.0] - 2026-12-12
 ### Added

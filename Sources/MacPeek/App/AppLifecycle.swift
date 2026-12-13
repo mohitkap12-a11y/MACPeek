@@ -44,6 +44,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         self.monitor = monitor
         let remote = RemoteManagementController(vitals: monitor)
         self.remote = remote
+        updater.mayRestart = { [weak remote] in remote?.snapshot?.tunnels.isEmpty ?? true }
 
         // Each utility builds its own services; the shell only sees `UtilityModule`s.
         let discovery = LsofPortDiscovery()

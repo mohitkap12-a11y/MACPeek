@@ -72,8 +72,10 @@ public enum AgentDoctor {
         if !f.identityExists { add(.warning, "No identity key yet", "Start the agent once: sudo macpeek-agent start") }
         f.inAccount ? add(.ok, "In a MacPeek Remote account") : add(.problem, "Not in an account", "sudo macpeek-agent login")
         if let status = f.status, running {
-            status.listener.hasPrefix("listening") ? add(.ok, "Listening on the local network")
-                : add(.problem, "Not listening on the local network: \(status.listener)", "Check the firewall allows incoming connections to macpeek-agent")
+            // Out of an account the agent does not listen at all ("Not in an account" above says what to do).
+            if status.listener.hasPrefix("idle") {}
+            else if status.listener.hasPrefix("listening") { add(.ok, "Listening on the local network") }
+            else { add(.problem, "Not listening on the local network: \(status.listener)", "Check the firewall allows incoming connections to macpeek-agent") }
             if f.inAccount && f.allowFromAnywhere {
                 status.relay == "connected" ? add(.ok, "Connected to the relay (reachable from anywhere)")
                     : add(.warning, "Relay: \(status.relay)", "Needs MacPeek Remote Ultra and outbound HTTPS to relay.macpeekapp.com")

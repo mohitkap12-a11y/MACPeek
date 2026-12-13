@@ -302,9 +302,9 @@ struct Commands {
             try? FileManager.default.removeItem(atPath: path)
             return
         }
-        // A random hour, so a lab's Macs do not all update at once.
-        let hour = Int.random(in: 1...5)
-        guard (try? LaunchdJob.updaterPlist(paths: paths, hour: hour).write(toFile: path, atomically: true, encoding: .utf8)) != nil else { return }
+        // A random time between 1:00 and 5:59, so a lab's Macs do not all check at once.
+        let hour = Int.random(in: 1...5), minute = Int.random(in: 0...59)
+        guard (try? LaunchdJob.updaterPlist(paths: paths, hour: hour, minute: minute).write(toFile: path, atomically: true, encoding: .utf8)) != nil else { return }
         try? FileManager.default.setAttributes([.posixPermissions: 0o644, .ownerAccountID: 0, .groupOwnerAccountID: 0], ofItemAtPath: path)
         _ = Shell.launchctl(["bootstrap", "system", path])
     }
@@ -364,7 +364,7 @@ struct Commands {
             guard config.autoUpdate else { return 0 }
         }
         guard let latest = await latestVersion() else {
-            Shell.stderr("Cannot check for a new version (no connection to GitHub).")
+            Shell.stderr("Cannot check for a new version (no answer from \(AgentBuild.latestRelease)).")
             return 1
         }
         let newer = AgentBuild.version == "development" ? false : VersionOrder.isNewer(latest, than: AgentBuild.version)

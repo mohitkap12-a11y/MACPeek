@@ -83,4 +83,23 @@ final class WireTests: XCTestCase {
                                         operations: Operation.reads, actionsAllowed: false)
         XCTAssertEqual(try JSONDecoder().decode(Capabilities.self, from: try JSONEncoder().encode(capabilities)), capabilities)
     }
+
+    func testServicesRoundTripAndAreOptional() throws {
+        let device = DeviceInfo(computerName: "Studio", localHostName: "Studio", modelIdentifier: nil, macOSVersion: "26.1", bootTime: nil)
+        let services = MacServices(host: MacServices.agent, allowActions: true, allowInstalls: false, allowFromAnywhere: true,
+                                   tunnels: TunnelPolicy(mode: .sshAndPorts, ports: [5432]), remoteLogin: nil, history: true, alerts: true)
+        let capabilities = Capabilities(agentVersion: "agent 2.1.0", device: device, operations: [], actionsAllowed: true, services: services)
+        let decoded = try JSONDecoder().decode(Capabilities.self, from: try JSONEncoder().encode(capabilities))
+        XCTAssertEqual(decoded.services, services)
+        // A MacPeek before 2.1 sends no services; a later host kind still reads.
+        var object = try JSONSerialization.jsonObject(with: try JSONEncoder().encode(capabilities)) as! [String: Any]
+        object["services"] = nil
+        XCTAssertNil(try JSONDecoder().decode(Capabilities.self, from: try JSONSerialization.data(withJSONObject: object)).services)
+        var later = object
+        later["services"] = ["host": "cloud", "allowActions": false, "allowInstalls": false, "allowFromAnywhere": false,
+                             "tunnels": ["mode": "off", "ports": []]]
+        let fromLater = try JSONDecoder().decode(Capabilities.self, from: try JSONSerialization.data(withJSONObject: later))
+        XCTAssertEqual(fromLater.services?.host, "cloud")
+        XCTAssertFalse(fromLater.services?.isAgent ?? true)
+    }
 }

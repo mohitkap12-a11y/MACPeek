@@ -51,6 +51,10 @@ public struct AgentReaders: Sendable {
     }
     /// The alerts the app raised; unavailable unless the app provides them.
     public var alerts: @Sendable () async throws -> [AlertEvent] = { throw RemoteError(.unavailable, "This Mac does not raise alerts.") }
+    /// Whether history and alerts are on, for `Capabilities.services`. Nil: this host has no such switches.
+    public var historyAndAlerts: @Sendable () async -> (history: Bool, alerts: Bool)? = { nil }
+    /// Whether macOS Remote Login (sshd) is on. Nil when it cannot be read.
+    public var remoteLogin: @Sendable () -> Bool? = { RemoteLogin.isOn() }
 
     public init(device: @escaping @Sendable () -> DeviceInfo, cpuTopology: @escaping @Sendable () -> CPUTopology,
                 cpuSnapshot: @escaping @Sendable () throws -> CPUSnapshot, memory: @escaping @Sendable () throws -> MemoryStats,
@@ -201,16 +205,19 @@ public struct RequestHandler: Sendable {
     let readers: AgentReaders
     let actions: AgentActions
     let agentVersion: String
+    /// `MacServices.app` or `MacServices.agent`.
+    let host: String
     /// Connects tunnels to this Mac's 127.0.0.1 (`tunnel.open`, answered by `AgentConnection`).
     let tunnelDialer: TunnelDialing
     /// Installs batches (`batch.*`), one at a time, shared by every console.
     let batches: BatchRunner
 
-    public init(readers: AgentReaders, actions: AgentActions, agentVersion: String,
+    public init(readers: AgentReaders, actions: AgentActions, agentVersion: String, host: String = MacServices.app,
                 tunnelDialer: TunnelDialing = RequestHandler.systemTunnelDialer, batches: BatchRunner = BatchRunner()) {
         self.readers = readers
         self.actions = actions
         self.agentVersion = agentVersion
+        self.host = host
         self.tunnelDialer = tunnelDialer
         self.batches = batches
     }
@@ -246,6 +253,15 @@ public struct RequestHandler: Sendable {
         }
     }
 
+    /// The Mac's own switches. `settings.tunnels` may already be narrowed to this connection's route; the Mac's
+    /// setting is what the person chose, so the Services list shows that.
+    private func services(_ settings: RemoteSettings) async -> MacServices {
+        let extras = await readers.historyAndAlerts()
+        return MacServices(host: host, allowActions: settings.allowActions, allowInstalls: settings.allowInstalls,
+                           allowFromAnywhere: settings.allowFromAnywhere, tunnels: settings.tunnels,
+                           remoteLogin: readers.remoteLogin(), history: extras?.history, alerts: extras?.alerts)
+    }
+
     private func read(_ request: Envelope, console: PairedConsole, settings: RemoteSettings) async throws -> Envelope {
         switch request.operation {
         case .capabilities:
@@ -256,7 +272,8 @@ public struct RequestHandler: Sendable {
                                                      actionsAllowed: settings.allowActions && console.role.mayAct,
                                                      tunnels: console.role.mayAct ? settings.tunnels : .off,
                                                      installsAllowed: settings.allowActions && settings.allowInstalls && console.role.mayAct,
-                                                     features: RemoteFeature.all))
+                                                     features: RemoteFeature.all,
+                                                     services: await services(settings)))
         case .deviceInfo: return try request.response(readers.device())
         case .cpuTopology: return try request.response(readers.cpuTopology())
         case .cpuSnapshot: return try request.response(try readers.cpuSnapshot())

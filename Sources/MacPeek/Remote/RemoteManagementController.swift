@@ -214,6 +214,7 @@ final class RemoteManagementController: ObservableObject {
                 return vitals.recentAlerts
             }
         }
+        readers.historyAndAlerts = { await MainActor.run { (history: vitals.historyEnabled, alerts: vitals.alertsEnabled) } }
         return readers
     }
 

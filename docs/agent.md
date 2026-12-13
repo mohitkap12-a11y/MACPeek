@@ -89,8 +89,10 @@ Settings are in `agent.json` and apply within five seconds; `name` and `role` re
   by the daily updater.
 - **Cloned images.** The key is bound to the hardware UUID. A master image deployed to many Macs gives each Mac its own
   key on first start and drops the copied account: run `login` on each (or after imaging).
-- **Updates** come only from this repository's releases and must carry the team's Developer ID signature.
-- **Local network.** Daemons are not asked for Local Network permission. Allow incoming connections to
+- **Updates**: the version check reads `https://macpeekapp.com/agent/latest.json` (Cloudflare, rebuilt on each stable
+  release), not GitHub's rate-limited API; the download itself is this repository's release. Updates come only from this repository's releases and must carry the team's Developer ID signature.
+- **Local network.** The agent listens only while the Mac is in an account (`status` shows `idle: not in an account`
+  otherwise), so a logged-out agent never takes the Mac's name from MacPeek.app. Daemons are not asked for Local Network permission. Allow incoming connections to
   `macpeek-agent` if the application firewall is on.
 
 ## Developing
