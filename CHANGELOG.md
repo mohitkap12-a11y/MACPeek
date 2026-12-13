@@ -3,6 +3,8 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+
+## [2.2.0] - 2026-12-13
 ### Added
 - **Admin installs** ([docs/admin-installs.md](docs/admin-installs.md)). `sudo macpeek-agent set admin-installs on` starts
   a small root helper, so MacPeek Remote batches can also install **macOS updates**, and **Homebrew casks** and **global npm
