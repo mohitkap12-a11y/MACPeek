@@ -61,6 +61,7 @@ Same switches as the app's Remote Management, same defaults: everything that cha
 | `name` | up to 64 characters | the Mac's name |
 | `actions` | on / off | off |
 | `installs` | on / off (needs `actions`) | off |
+| `admin-installs` | on / off (needs `installs`): macOS updates, and casks and npm packages that need admin rights ([admin-installs.md](admin-installs.md)) | off |
 | `anywhere` | on / off: the relay, Ultra | on |
 | `tunnels` | off / ssh / any / `22,3000,…` | off |
 | `role` | view / act: the most the account's devices may do | act |
@@ -79,14 +80,18 @@ Settings are in `agent.json` and apply within five seconds; `name` and `role` re
 | `/Library/LaunchDaemons/app.macpeek.agent.updater.plist` | daily `macpeek-agent update --auto` (only while auto-update is on) |
 | `/Library/Application Support/MacPeek Agent/` | `identity.json`, `agent.json`, `workspace.json`, `activity-log.json`, `history.json`, `alerts.json`, `status.json` (0700, owned by the agent's user) |
 | `/Library/Logs/MacPeek Agent/agent.log` | the log |
+| `/Library/LaunchDaemons/app.macpeek.agent.admin.plist` | the root helper `macpeek-agent admin-helper` (only while admin installs are on) |
+| `/Library/Application Support/MacPeek Agent Admin/policy.json` | admin installs on/off and the agent's user (0644, owned by root) |
+| `/var/run/app.macpeek.agent.admin.sock` | the root helper's socket (0600, the agent's user) |
 
 `MACPEEK_AGENT_HOME` moves the data and log folders (development). `MACPEEK_API_URL` points it at another service.
 
 ## Security notes
 
 - **No root at run time.** The daemon runs as the admin who installed it, so actions, installs and tunnels have that
-  user's rights, the same as MacPeek's own Remote Management. Root is used only by the CLI to manage the launchd job and
-  by the daily updater.
+  user's rights, the same as MacPeek's own Remote Management. Root is used only by the CLI to manage the launchd job,
+  by the daily updater and, only while `admin-installs` is on, by the admin helper, which runs a fixed list of tasks and
+  nothing else ([admin-installs.md](admin-installs.md)).
 - **Cloned images.** The key is bound to the hardware UUID. A master image deployed to many Macs gives each Mac its own
   key on first start and drops the copied account: run `login` on each (or after imaging).
 - **Updates**: the version check reads `https://macpeekapp.com/agent/latest.json` (Cloudflare, rebuilt on each stable

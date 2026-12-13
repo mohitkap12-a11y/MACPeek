@@ -1,6 +1,7 @@
 #if os(macOS)
 import SwiftUI
 import UpdatePeekKit
+import PrivilegedOpsKit
 import MacPeekCore
 
 /// UpdatePeek's screen: the macOS version and what macOS says about updates (with a way to open Software Update), and
@@ -189,6 +190,7 @@ private struct PackageManagerCard: View {
                 }
             }
             if source == .npm, let notice = store.npmNotice { BannerView(banner: notice) }
+            if source == .homebrew, let notice = store.homebrewNotice { BannerView(banner: notice) }
             switch state {
             case .notInstalled:
                 Text(source.notInstalled).font(.caption).foregroundStyle(.secondary)
@@ -240,10 +242,18 @@ private struct Report: View {
 private struct PackageRow: View {
     @EnvironmentObject private var store: UpdateStore
     @State private var confirming = false
+    @State private var confirmingAdmin = false
     let package: OutdatedPackage
     let known: [OutdatedPackage]
 
-    private var isUpdating: Bool { store.updatingNpm == package.id }
+    private var isUpdating: Bool { store.updatingNpm == package.id || store.updatingAdmin == package.id }
+
+    /// Casks can always be updated as administrator (their installers often ask for `sudo`); npm packages only after npm
+    /// refused for lack of permission.
+    private var adminTask: AdminTask? {
+        guard let task = AdminUpdates.task(for: package, among: known) else { return nil }
+        return package.kind == .cask || store.sudoCommands[package.id] != nil ? task : nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -259,11 +269,17 @@ private struct PackageRow: View {
                     Text("Updating…").font(.caption).foregroundStyle(.secondary)
                 } else {
                     StatusBadge(text: "Update available", tone: .warning)
-                    if UpdateActions.canUpdateInMacPeek(package, among: known) {
+                    if UpdateActions.canUpdateInMacPeek(package, among: known), store.sudoCommands[package.id] == nil {
                         Button("Update") { confirming = true }
                             .controlSize(.small)
-                            .disabled(store.updatingNpm != nil)
+                            .disabled(store.isUpdating)
                             .accessibilityLabel("Update \(package.name) with npm")
+                    }
+                    if adminTask != nil {
+                        Button(package.kind == .cask ? "Update…" : "Update as Administrator…") { confirmingAdmin = true }
+                            .controlSize(.small)
+                            .disabled(store.isUpdating)
+                            .accessibilityLabel("Update \(package.name) with administrator rights")
                     }
                 }
                 if case .copyUpgradeCommand(let command)? = UpdateActions.action(for: package, among: known) {
@@ -278,6 +294,15 @@ private struct PackageRow: View {
                 }
                 Text("It installs the package's scripts with administrator rights, so use it only for packages you trust. Fixing npm's folder permissions, or using a Node install your user owns, avoids needing it.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            if confirmingAdmin {
+                KillConfirmationView(
+                    title: package.kind == .cask
+                        ? "Run brew upgrade --cask \(package.name)? macOS asks for your password: Homebrew runs as you, and may use sudo only while this upgrade runs."
+                        : "Run npm install -g \(package.name)@latest as administrator? macOS asks for your password. The package's install scripts run with administrator rights, so do this only for packages you trust.",
+                    confirmLabel: "Update", destructive: false,
+                    onCancel: { confirmingAdmin = false },
+                    onConfirm: { confirmingAdmin = false; store.updateAsAdministrator(package) })
             }
             if confirming {
                 KillConfirmationView(

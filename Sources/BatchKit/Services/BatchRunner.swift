@@ -119,6 +119,9 @@ public actor BatchRunner {
             case .done:
                 setItem(id, position, .done, detail: nil, progress: 1)
                 await log("Install \(item.title) (batch “\(plan.name)”)", "Done")
+            case .doneWithNote(let note):
+                setItem(id, position, .done, detail: note, progress: 1)
+                await log("Install \(item.title) (batch “\(plan.name)”)", "Done: \(note)")
             case .failed(let reason, let output):
                 let phase: BatchItemState.Phase = cancelled.contains(id) ? .cancelled : .failed
                 setItem(id, position, phase, detail: reason)

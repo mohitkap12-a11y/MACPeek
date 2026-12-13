@@ -1,6 +1,7 @@
 #if os(macOS)
 import Foundation
 import UpdatePeekKit
+import PrivilegedOpsKit
 
 /// Observable state for UpdatePeek. The macOS version, what macOS's own record says about updates, and "are Homebrew and
 /// npm installed?" are cheap local reads. Everything else runs only when the user presses a button: Check now (asks Apple's
@@ -16,6 +17,9 @@ final class UpdateStore: ObservableObject {
     /// The npm package being updated right now (`OutdatedPackage.id`), if any.
     @Published private(set) var updatingNpm: String?
     @Published private(set) var npmNotice: Banner?
+    @Published private(set) var homebrewNotice: Banner?
+    /// The package being updated with administrator rights right now (`OutdatedPackage.id`), if any.
+    @Published private(set) var updatingAdmin: String?
     /// Copyable `sudo` commands for packages npm refused to update for lack of permission, by `OutdatedPackage.id`.
     /// MacPeek never runs them. Cleared when npm is checked again.
     @Published private(set) var sudoCommands: [String: String] = [:]
@@ -110,7 +114,7 @@ final class UpdateStore: ObservableObject {
     /// Updates one npm package to the latest version npm reported. The view asks the user to confirm first. One update at a
     /// time; afterwards npm is asked again (if the screen is still open) so the list shows what is really left.
     func updateNpm(_ package: OutdatedPackage) {
-        guard updatingNpm == nil, case .checked(let report) = npm, report.packages.contains(package) else { return }
+        guard !isUpdating, case .checked(let report) = npm, report.packages.contains(package) else { return }
         updatingNpm = package.id
         npmNotice = nil
         let known = report.packages
@@ -135,6 +139,40 @@ final class UpdateStore: ObservableObject {
                 self.npmNotice = Banner(kind: .error, text: NpmGlobalInstaller.permissionMessage)
             }
         }
+    }
+
+    /// Whether an update of any kind is running (one at a time).
+    var isUpdating: Bool { updatingNpm != nil || updatingAdmin != nil }
+
+    /// Updates a cask, or an npm package npm refused for lack of permission, with administrator rights: macOS asks for the
+    /// password in its own dialog (`AdminUpdates`). The view asks the user to confirm first.
+    func updateAsAdministrator(_ package: OutdatedPackage) {
+        guard !isUpdating else { return }
+        let state = package.kind == .npm ? npm : homebrew
+        guard case .checked(let report) = state, let task = AdminUpdates.task(for: package, among: report.packages) else { return }
+        updatingAdmin = package.id
+        setNotice(nil, for: package)
+        updateTask = Task { [weak self] in
+            let result = await AdminUpdates.run(task)
+            guard let self else { return }
+            self.updatingAdmin = nil
+            if result.ok {
+                self.sudoCommands[package.id] = nil
+                self.setNotice(Banner(kind: .success, text: "Updated \(package.name) as administrator. Checking again…"), for: package)
+                if package.kind == .npm {
+                    if self.isVisible { self.checkNpm(keepingNotice: true) } else { self.npm = self.service.initialNpmState() }
+                } else {
+                    if self.isVisible { self.checkHomebrew() } else { self.homebrew = self.service.initialHomebrewState() }
+                }
+            } else {
+                Log.updatePeek.error("administrator update failed")
+                self.setNotice(Banner(kind: .error, text: result.message), for: package)
+            }
+        }
+    }
+
+    private func setNotice(_ banner: Banner?, for package: OutdatedPackage) {
+        if package.kind == .npm { npmNotice = banner } else { homebrewNotice = banner }
     }
 
     func cancel() {

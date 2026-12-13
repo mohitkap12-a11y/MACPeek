@@ -1,4 +1,5 @@
 import Foundation
+import PrivilegedOpsKit
 import MacPeekCore
 
 /// What a batch may contain. Everything that becomes part of a command line or a request is checked here first, so a
@@ -26,8 +27,13 @@ public enum BatchValidation {
             guard ollamaName.groups(in: name) != nil else { return "“\(name)” is not an Ollama model name." }
         case .containerImage:
             guard imageReference.groups(in: name) != nil else { return "“\(name)” is not an image reference." }
+        case .macOSUpdate:
+            guard name == AdminTask.allRecommended || AdminValidation.isMacOSUpdateLabel(name) else { return "“\(name)” is not a macOS update label." }
+        case .npmGlobal:
+            guard AdminValidation.isNpmPackageName(name) else { return "“\(name)” is not an npm package name." }
         }
         if item.startService, item.kind != .brewFormula { return "Only a Homebrew formula can be started as a service." }
+        if item.upgrade, item.kind != .brewFormula, item.kind != .brewCask { return "Only Homebrew packages can be upgraded." }
         return nil
     }
 

@@ -3,6 +3,7 @@ import Foundation
 import AgentServiceKit
 import RemoteAgent
 import RemoteCrypto
+import PrivilegedOpsKit
 
 /// What each `macpeek-agent` command does on the Mac. Root checks happen in main.swift before any of this runs.
 struct Commands {
@@ -24,6 +25,7 @@ struct Commands {
         case .logs(let follow, let lines): return logs(follow: follow, lines: lines)
         case .doctor(let json): return await doctor(json: json)
         case .update(let checkOnly, let auto): return await update(checkOnly: checkOnly, auto: auto)
+        case .adminHelper: return AdminHelper.run(paths: paths)
         case .version, .help: return 0
         }
     }
@@ -212,6 +214,7 @@ struct Commands {
             print("role = \(role == .viewAndAct ? "act" : "view")")
             return 0
         }
+        if key == .adminInstalls { return setAdminInstalls(&config) }
         guard saveConfig(config) else { return 1 }
         if key == .autoUpdate { installUpdater(config.autoUpdate) }
         if key == .name, isLoaded { _ = Shell.launchctl(LaunchdJob.kickstart) }
@@ -219,6 +222,67 @@ struct Commands {
         print("\(key.rawValue) = \(line?.1 ?? value)" + (isLoaded ? "" : "  (applies when the agent starts)"))
         if key == .installs, config.allowInstalls, !config.allowActions { print("Note: installs also need actions on: sudo macpeek-agent set actions on") }
         return 0
+    }
+
+    // MARK: Admin installs
+
+    /// `set admin-installs on|off`: writes the root-only policy the helper trusts, then loads or removes the helper's
+    /// launchd job. agent.json keeps a copy for consoles. Off removes everything the helper leaves behind.
+    private func setAdminInstalls(_ config: inout AgentConfig) -> Int32 {
+        let user = config.user ?? (try? String(contentsOfFile: paths.launchDaemonPlist, encoding: .utf8)).flatMap(LaunchdJob.user(inPlist:))
+        if config.allowAdminInstalls {
+            guard let user, AdminValidation.isUserName(user), Shell.userExists(user) else {
+                Shell.stderr("Install the agent first: sudo macpeek-agent install")
+                return 1
+            }
+            guard writeAdminPolicy(AdminPolicy(enabled: true, user: user)) else { return 1 }
+            guard saveConfig(config) else { return 1 }
+            let plist = LaunchdJob.adminPlistPath(paths)
+            _ = Shell.launchctl(["bootout", LaunchdJob.adminDomainTarget])
+            do {
+                try LaunchdJob.adminPlist(paths: paths).write(toFile: plist, atomically: true, encoding: .utf8)
+                try FileManager.default.setAttributes([.posixPermissions: 0o644, .ownerAccountID: 0, .groupOwnerAccountID: 0], ofItemAtPath: plist)
+            } catch {
+                Shell.stderr("Cannot write \(plist): \(error)")
+                return 1
+            }
+            let result = Shell.launchctl(["bootstrap", "system", plist])
+            guard result.status == 0 else { Shell.stderr("launchctl bootstrap failed: \(result.output)"); return 1 }
+            print("admin-installs = on")
+            print("Batches from the account's devices may now install macOS updates, and Homebrew casks and global npm")
+            print("packages that need administrator rights, through a root helper that runs nothing else.")
+            if !(config.allowInstalls && config.allowActions) {
+                print("Note: they also need installs and actions on: sudo macpeek-agent set actions on; sudo macpeek-agent set installs on")
+            }
+            return 0
+        }
+        removeAdminHelper()
+        guard saveConfig(config) else { return 1 }
+        print("admin-installs = off  (the root helper is stopped and removed)")
+        return 0
+    }
+
+    private func writeAdminPolicy(_ policy: AdminPolicy) -> Bool {
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(atPath: paths.adminDirectory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+            try fm.setAttributes([.posixPermissions: 0o755, .ownerAccountID: 0, .groupOwnerAccountID: 0], ofItemAtPath: paths.adminDirectory)
+            try policy.encoded().write(to: paths.adminPolicyFile, options: .atomic)
+            try fm.setAttributes([.posixPermissions: 0o644, .ownerAccountID: 0, .groupOwnerAccountID: 0], ofItemAtPath: paths.adminPolicyFile.path)
+            return true
+        } catch {
+            Shell.stderr("Cannot write \(paths.adminPolicyFile.path): \(error)")
+            return false
+        }
+    }
+
+    /// Stops the helper and removes its job, socket, policy and any sudo window it left.
+    private func removeAdminHelper() {
+        _ = Shell.launchctl(["bootout", LaunchdJob.adminDomainTarget])
+        try? FileManager.default.removeItem(atPath: LaunchdJob.adminPlistPath(paths))
+        if let user = AdminPolicy.load(from: paths.adminPolicyFile)?.user { _ = writeAdminPolicy(AdminPolicy(enabled: false, user: user)) }
+        unlink(paths.adminSocket)
+        SudoWindowFile.close()
     }
 
     // MARK: Service
@@ -312,12 +376,14 @@ struct Commands {
     private func uninstall(purge: Bool) -> Int32 {
         if isLoaded { _ = Shell.launchctl(LaunchdJob.bootout) }
         _ = Shell.launchctl(["bootout", "system/\(LaunchdJob.updaterLabel)"])
+        removeAdminHelper()
         let fm = FileManager.default
         try? fm.removeItem(atPath: paths.launchDaemonPlist)
         try? fm.removeItem(atPath: LaunchdJob.updaterPlistPath(paths))
         if purge {
             try? fm.removeItem(atPath: paths.dataDirectory)
             try? fm.removeItem(atPath: paths.logDirectory)
+            try? fm.removeItem(atPath: paths.adminDirectory)
             try? fm.removeItem(atPath: paths.binary)
             print("Removed the agent, its identity key, settings, history and logs.")
         } else {

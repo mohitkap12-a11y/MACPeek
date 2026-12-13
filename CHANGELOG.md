@@ -3,6 +3,20 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+### Added
+- **Admin installs** ([docs/admin-installs.md](docs/admin-installs.md)). `sudo macpeek-agent set admin-installs on` starts
+  a small root helper, so MacPeek Remote batches can also install **macOS updates**, and **Homebrew casks** and **global npm
+  packages** that need administrator rights. It runs only a fixed list of commands, for the installed `macpeek-agent`
+  running as the agent's user, and reads its on/off switch from a file only root can write. Off by default; needs
+  installs and actions on. `agent.capabilities` reports `adminInstallsAllowed`; older consoles ignore it.
+- Batches have two new item kinds, `macOSUpdate` and `npmGlobal`, and Homebrew items can **upgrade** what is already
+  installed (`upgrade`). Consoles send them only to Macs that report this version.
+- **UpdatePeek**: *Update…* for Homebrew casks, and *Update as Administrator…* for npm packages npm couldn't update as you,
+  with macOS's own password dialog.
+- `PrivilegedOpsKit`: the tasks, their checks and exact commands, shared by the helper and UpdatePeek.
+
+### Changed
+- A cask that asks for `sudo` in a batch now says how to turn on admin installs instead of "Batches never use one".
 
 ## [2.1.0] - 2026-12-13
 ### Added

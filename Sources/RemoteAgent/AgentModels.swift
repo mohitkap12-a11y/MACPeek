@@ -17,17 +17,26 @@ public struct RemoteSettings: Equatable, Codable, Sendable {
     /// "Allow installs": devices of the account (with View and act) may install Homebrew packages, Ollama models and
     /// container images in batches. Off by default and needs `allowActions` too. Never uses an administrator password.
     public var allowInstalls: Bool
+    /// "Admin installs" (`macpeek-agent` only): batches may also install macOS updates, and casks and global npm packages
+    /// that need administrator rights, through the agent's root helper. Off by default, needs `allowInstalls` and
+    /// `allowActions` too, and set only at the Mac with `sudo macpeek-agent set admin-installs on`. MacPeek.app never
+    /// turns it on.
+    public var allowAdminInstalls: Bool
 
     public init(isEnabled: Bool = false, allowActions: Bool = false, allowFromAnywhere: Bool = false, tunnels: TunnelPolicy = .off,
-                allowInstalls: Bool = false) {
+                allowInstalls: Bool = false, allowAdminInstalls: Bool = false) {
         self.isEnabled = isEnabled
         self.allowActions = allowActions
         self.allowFromAnywhere = allowFromAnywhere
         self.tunnels = tunnels
         self.allowInstalls = allowInstalls
+        self.allowAdminInstalls = allowAdminInstalls
     }
 
-    private enum CodingKeys: String, CodingKey { case isEnabled, allowActions, allowFromAnywhere, tunnels, allowInstalls }
+    /// Whether a console that may act may start batches with items that need administrator rights.
+    public var adminInstallsEffective: Bool { allowActions && allowInstalls && allowAdminInstalls }
+
+    private enum CodingKeys: String, CodingKey { case isEnabled, allowActions, allowFromAnywhere, tunnels, allowInstalls, allowAdminInstalls }
 
     // Settings saved before the relay existed have no allowFromAnywhere, before tunnels no tunnels, and before batches no
     // allowInstalls: all stay off.
@@ -38,6 +47,7 @@ public struct RemoteSettings: Equatable, Codable, Sendable {
         allowFromAnywhere = try container.decodeIfPresent(Bool.self, forKey: .allowFromAnywhere) ?? false
         tunnels = try container.decodeIfPresent(TunnelPolicy.self, forKey: .tunnels) ?? .off
         allowInstalls = try container.decodeIfPresent(Bool.self, forKey: .allowInstalls) ?? false
+        allowAdminInstalls = try container.decodeIfPresent(Bool.self, forKey: .allowAdminInstalls) ?? false
     }
 }
 

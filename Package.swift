@@ -64,6 +64,7 @@ let package = Package(
         .library(name: "VitalsKit", targets: ["VitalsKit"]),
         .library(name: "SensorsKit", targets: ["SensorsKit"]),
         .library(name: "RemoteCrypto", targets: ["RemoteCrypto"]),
+        .library(name: "PrivilegedOpsKit", targets: ["PrivilegedOpsKit"]),
         .library(name: "BatchKit", targets: ["BatchKit"]),
         .library(name: "RemoteProtocol", targets: ["RemoteProtocol"]),
         .library(name: "RemoteAgent", targets: ["RemoteAgent"]),
@@ -85,7 +86,7 @@ let package = Package(
         .target(name: "DNSPeekKit", dependencies: ["MacPeekCore"], path: "Sources/DNSPeekKit"),
         .target(name: "NetPeekKit", dependencies: ["MacPeekCore", "DNSPeekKit"], path: "Sources/NetPeekKit"),
         .target(name: "SoundPeekKit", dependencies: ["MacPeekCore"], path: "Sources/SoundPeekKit"),
-        .target(name: "UpdatePeekKit", dependencies: ["MacPeekCore"], path: "Sources/UpdatePeekKit"),
+        .target(name: "UpdatePeekKit", dependencies: ["MacPeekCore", "PrivilegedOpsKit"], path: "Sources/UpdatePeekKit"),
         .target(name: "MemoryPeekKit", dependencies: ["MacPeekCore"], path: "Sources/MemoryPeekKit"),
         .target(name: "CPUPeekKit", dependencies: ["MacPeekCore"], path: "Sources/CPUPeekKit"),
         .target(name: "ContainerPeekKit", dependencies: ["MacPeekCore"], path: "Sources/ContainerPeekKit"),
@@ -97,7 +98,10 @@ let package = Package(
         .target(name: "VitalsKit", dependencies: ["MacPeekCore", "MemoryPeekKit", "CPUPeekKit"], path: "Sources/VitalsKit"),
         // Temperatures, fans and power (HID event system and SMC, read-only). Decoding is tested anywhere.
         .target(name: "SensorsKit", path: "Sources/SensorsKit"),
-        .target(name: "BatchKit", dependencies: ["MacPeekCore"], path: "Sources/BatchKit"),
+        // The fixed list of things that may run with administrator rights, their checks and exact commands, shared by
+        // macpeek-agent's root helper and UpdatePeek (docs/admin-installs.md). UI-free, tested on Linux.
+        .target(name: "PrivilegedOpsKit", path: "Sources/PrivilegedOpsKit"),
+        .target(name: "BatchKit", dependencies: ["MacPeekCore", "PrivilegedOpsKit"], path: "Sources/BatchKit"),
         .target(name: "RemoteProtocol", dependencies: ["RemoteCrypto", "MacPeekCore", "PortPeekKit", "ProcessPeekKit", "ContainerPeekKit",
                                                        "BatchKit", "ModelPeekKit"],
                 path: "Sources/RemoteProtocol"),
@@ -113,13 +117,13 @@ let package = Package(
         .target(
             name: "AgentServiceKit",
             dependencies: ["RemoteAgent", "RemoteCrypto", "RemoteProtocol", "MacPeekCore", "CPUPeekKit", "MemoryPeekKit", "NetPeekKit",
-                           "SensorsKit", "VitalsKit"],
+                           "SensorsKit", "VitalsKit", "PrivilegedOpsKit"],
             path: "Sources/AgentServiceKit"
         ),
         // `macpeek-agent`: the command and the daemon launchd runs (docs/agent.md). Its commands do nothing off macOS.
         .executableTarget(
             name: "MacPeekAgent",
-            dependencies: ["AgentServiceKit", "RemoteAgent", "RemoteCrypto", "RemoteProtocol"],
+            dependencies: ["AgentServiceKit", "RemoteAgent", "RemoteCrypto", "RemoteProtocol", "PrivilegedOpsKit", "BatchKit"],
             path: "Sources/MacPeekAgent"
         ),
         // SwiftUI/AppKit app. macOS only (files are guarded with #if os(macOS)).
@@ -129,7 +133,7 @@ let package = Package(
                            "ProcessPeekKit", "DiskPeekKit", "EnvPeekKit", "DNSPeekKit", "NetPeekKit",
                            "SoundPeekKit", "UpdatePeekKit", "MemoryPeekKit", "CPUPeekKit", "ContainerPeekKit", "GPUPeekKit",
                            "ModelPeekKit", "VitalsKit", "SensorsKit", "RemoteAgent", "RemoteCrypto",
-                           "RemoteProtocol"] + sparkleTargetDependencies,
+                           "RemoteProtocol", "PrivilegedOpsKit"] + sparkleTargetDependencies,
             path: "Sources/MacPeek"
         ),
         .testTarget(name: "MacPeekCoreTests", dependencies: ["MacPeekCore"], path: "Tests/MacPeekCoreTests"),
@@ -186,7 +190,8 @@ let package = Package(
             resources: [.copy("Fixtures")]
         ),
         .testTarget(name: "SoundPeekKitTests", dependencies: ["SoundPeekKit", "MacPeekCore"], path: "Tests/SoundPeekKitTests"),
-        .testTarget(name: "UpdatePeekKitTests", dependencies: ["UpdatePeekKit", "MacPeekCore"], path: "Tests/UpdatePeekKitTests"),
+        .testTarget(name: "PrivilegedOpsKitTests", dependencies: ["PrivilegedOpsKit"], path: "Tests/PrivilegedOpsKitTests"),
+        .testTarget(name: "UpdatePeekKitTests", dependencies: ["UpdatePeekKit", "MacPeekCore", "PrivilegedOpsKit"], path: "Tests/UpdatePeekKitTests"),
         .testTarget(
             name: "ContainerPeekKitTests",
             dependencies: ["ContainerPeekKit", "MacPeekCore"],
@@ -208,14 +213,14 @@ let package = Package(
         .testTarget(name: "VitalsKitTests", dependencies: ["VitalsKit", "MemoryPeekKit", "CPUPeekKit", "MacPeekCore"],
                     path: "Tests/VitalsKitTests"),
         .testTarget(name: "SensorsKitTests", dependencies: ["SensorsKit"], path: "Tests/SensorsKitTests"),
-        .testTarget(name: "BatchKitTests", dependencies: ["BatchKit", "MacPeekCore"], path: "Tests/BatchKitTests"),
+        .testTarget(name: "BatchKitTests", dependencies: ["BatchKit", "MacPeekCore", "PrivilegedOpsKit"], path: "Tests/BatchKitTests"),
         .testTarget(name: "RemoteCryptoTests", dependencies: ["RemoteCrypto"], path: "Tests/RemoteCryptoTests"),
         .testTarget(name: "RemoteProtocolTests", dependencies: ["RemoteProtocol", "RemoteCrypto", "MacPeekCore", "PortPeekKit",
                                                        "ProcessPeekKit"], path: "Tests/RemoteProtocolTests"),
         .testTarget(
             name: "AgentServiceKitTests",
             dependencies: ["AgentServiceKit", "RemoteAgent", "RemoteCrypto", "RemoteProtocol", "MacPeekCore", "CPUPeekKit",
-                           "MemoryPeekKit", "NetPeekKit", "SensorsKit", "VitalsKit"],
+                           "MemoryPeekKit", "NetPeekKit", "SensorsKit", "VitalsKit", "PrivilegedOpsKit"],
             path: "Tests/AgentServiceKitTests"
         ),
         .testTarget(

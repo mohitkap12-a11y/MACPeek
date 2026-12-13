@@ -391,6 +391,35 @@ final class AgentSessionTests: XCTestCase {
                                 "Laptop: Install Homebrew uv (batch “Dev box”) → Done"])
     }
 
+    func testMacOSUpdatesNeedAdminInstalls() async throws {
+        let plan = BatchPlan(id: "batch-2", name: "Updates", items: [BatchItem(kind: .macOSUpdate, name: "Safari18.2")])
+        let start = try Envelope.request(.batchStart, body: plan)
+
+        let off = Harness(settings: RemoteSettings(isEnabled: true, allowActions: true, allowInstalls: true)), offAccount = Account()
+        try await join(off, offAccount)
+        let offDevice = try await accountDevice(off, offAccount)
+        let capabilities = try unwrapped(try await offDevice.send(.request(.capabilities))).body(Capabilities.self)
+        XCTAssertEqual(capabilities.installsAllowed, true)
+        XCTAssertEqual(capabilities.adminInstallsAllowed, false)
+        XCTAssertNil(capabilities.services?.allowAdminInstalls, "MacPeek.app has no admin installs switch")
+        let refused = try unwrapped(try await offDevice.send(start)).body(RemoteError.self)
+        XCTAssertEqual(refused.code, .actionsDisabled)
+        XCTAssertEqual(refused.message, "macOS updates install only on Macs running macpeek-agent with admin installs on.")
+        // A plan with no admin-only item is not affected.
+        let plain = try Envelope.request(.batchStart, body: BatchPlan(id: "batch-3", name: "Casks", items: [BatchItem(kind: .brewCask, name: "iterm2")]))
+        let plainStatus = try unwrapped(try await offDevice.send(plain)).body(BatchStatus.self)
+        XCTAssertEqual(plainStatus.id, "batch-3")
+
+        let on = Harness(settings: RemoteSettings(isEnabled: true, allowActions: true, allowInstalls: true, allowAdminInstalls: true))
+        let onAccount = Account()
+        try await join(on, onAccount)
+        let device = try await accountDevice(on, onAccount)
+        let allowed = try unwrapped(try await device.send(.request(.capabilities))).body(Capabilities.self)
+        XCTAssertEqual(allowed.adminInstallsAllowed, true)
+        let started = try unwrapped(try await device.send(start)).body(BatchStatus.self)
+        XCTAssertEqual(started.id, "batch-2")
+    }
+
     func testReplayedFrameEndsTheSession() async throws {
         let harness = Harness(), account = Account()
         try await join(harness, account)

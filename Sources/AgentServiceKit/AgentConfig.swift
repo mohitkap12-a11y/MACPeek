@@ -13,6 +13,9 @@ public struct AgentConfig: Equatable, Codable, Sendable {
     public var user: String?
     public var allowActions: Bool
     public var allowInstalls: Bool
+    /// Admin installs: batches may also run what needs administrator rights, through the root helper (docs/admin-installs.md).
+    /// This copy is what consoles are told; the helper itself trusts only `AdminPolicy`, in a file only root can write.
+    public var allowAdminInstalls: Bool
     /// "Allow from anywhere": on by default once the Mac is in an account, which is the point of a lab agent. Off keeps
     /// it to the local network.
     public var allowFromAnywhere: Bool
@@ -25,11 +28,12 @@ public struct AgentConfig: Equatable, Codable, Sendable {
 
     public init(name: String? = nil, user: String? = nil, allowActions: Bool = false, allowInstalls: Bool = false,
                 allowFromAnywhere: Bool = true, tunnels: TunnelPolicy = .off, history: Bool = true, alerts: Bool = true,
-                autoUpdate: Bool = true) {
+                autoUpdate: Bool = true, allowAdminInstalls: Bool = false) {
         self.name = name
         self.user = user
         self.allowActions = allowActions
         self.allowInstalls = allowInstalls
+        self.allowAdminInstalls = allowAdminInstalls
         self.allowFromAnywhere = allowFromAnywhere
         self.tunnels = tunnels
         self.history = history
@@ -38,7 +42,7 @@ public struct AgentConfig: Equatable, Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, user, allowActions, allowInstalls, allowFromAnywhere, tunnels, history, alerts, autoUpdate
+        case name, user, allowActions, allowInstalls, allowFromAnywhere, tunnels, history, alerts, autoUpdate, allowAdminInstalls
     }
 
     // Missing keys take the defaults, so a file from an older agent still loads.
@@ -54,12 +58,13 @@ public struct AgentConfig: Equatable, Codable, Sendable {
         history = try c.decodeIfPresent(Bool.self, forKey: .history) ?? d.history
         alerts = try c.decodeIfPresent(Bool.self, forKey: .alerts) ?? d.alerts
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? d.autoUpdate
+        allowAdminInstalls = try c.decodeIfPresent(Bool.self, forKey: .allowAdminInstalls) ?? d.allowAdminInstalls
     }
 
     /// What the agent core enforces.
     public var remoteSettings: RemoteSettings {
         RemoteSettings(isEnabled: true, allowActions: allowActions, allowFromAnywhere: allowFromAnywhere, tunnels: tunnels,
-                       allowInstalls: allowInstalls)
+                       allowInstalls: allowInstalls, allowAdminInstalls: allowAdminInstalls)
     }
 
     public static func load(from url: URL) throws -> AgentConfig {
@@ -79,6 +84,7 @@ public struct AgentConfig: Equatable, Codable, Sendable {
     public enum Key: String, CaseIterable, Sendable {
         case name, actions, installs, anywhere, tunnels, history, alerts, role
         case autoUpdate = "auto-update"
+        case adminInstalls = "admin-installs"
 
         public var help: String {
             switch self {
@@ -91,6 +97,7 @@ public struct AgentConfig: Equatable, Codable, Sendable {
             case .alerts: return "on|off  Raise alerts (runaway processes, memory pressure, heat)"
             case .role: return "view|act  The most the account's devices may do here"
             case .autoUpdate: return "on|off  Install new versions of the agent on its own"
+            case .adminInstalls: return "on|off  Let installs also run macOS updates, and casks and npm packages that need admin rights (needs installs)"
             }
         }
     }
@@ -114,6 +121,7 @@ public struct AgentConfig: Equatable, Codable, Sendable {
         case .history: history = try Self.flag(value)
         case .alerts: alerts = try Self.flag(value)
         case .autoUpdate: autoUpdate = try Self.flag(value)
+        case .adminInstalls: allowAdminInstalls = try Self.flag(value)
         case .tunnels: tunnels = try Self.tunnelPolicy(value)
         case .role:
             switch value.lowercased() {
@@ -155,6 +163,7 @@ public struct AgentConfig: Equatable, Codable, Sendable {
             ("name", name ?? "(this Mac's name)"),
             ("actions", onOff(allowActions)),
             ("installs", onOff(allowInstalls) + (allowInstalls && !allowActions ? " (needs actions on)" : "")),
+            ("admin-installs", onOff(allowAdminInstalls) + (allowAdminInstalls && !(allowInstalls && allowActions) ? " (needs installs and actions on)" : "")),
             ("anywhere", onOff(allowFromAnywhere)),
             ("tunnels", Self.describe(tunnels)),
             ("role", role.map { $0 == .viewAndAct ? "act" : "view" } ?? "(not in an account)"),
