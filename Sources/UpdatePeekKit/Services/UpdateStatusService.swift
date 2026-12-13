@@ -205,7 +205,8 @@ public enum UpdateActions {
     }
 
     /// Whether MacPeek itself can update this package (after the user confirms): only npm packages, only ones npm just
-    /// listed, with a well-formed name. Homebrew packages stay copy-only because cask upgrades can ask for a password.
+    /// listed, with a well-formed name. Formulae stay copy-only; casks update with administrator rights (`AdminUpdates`),
+    /// because their upgrades can ask for a password.
     public static func canUpdateInMacPeek(_ package: OutdatedPackage, among known: [OutdatedPackage]) -> Bool {
         package.kind == .npm && known.contains(package) && isValidNpmPackageName(package.name)
     }

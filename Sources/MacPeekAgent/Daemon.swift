@@ -4,6 +4,7 @@ import AgentServiceKit
 import RemoteAgent
 import RemoteCrypto
 import RemoteProtocol
+import BatchKit
 
 /// `macpeek-agent run`: the agent itself, as launchd runs it. The same pieces MacPeek's RemoteManagementController puts
 /// together, minus the UI: the identity, the account membership, the local-network listener, the relay while "Allow from
@@ -83,8 +84,11 @@ final class Daemon: @unchecked Sendable {
             guard let self else { return nil }
             return self.queue.sync { (history: self.config.history, alerts: self.config.alerts) }
         }
+        // What needs administrator rights goes to the root helper, which runs only while admin installs are on.
+        let admin = SocketAdminRunner(socketPath: paths.adminSocket, policyFile: paths.adminPolicyFile)
         let handler = RequestHandler(readers: readers, actions: .system(), agentVersion: "agent \(AgentBuild.version)",
-                                     host: MacServices.agent)
+                                     host: MacServices.agent,
+                                     batches: BatchRunner(installer: SystemBatchInstaller(admin: admin)))
         self.handler = handler
 
         await state.setOnChange { [weak self] in self?.queue.async { self?.changed() } }

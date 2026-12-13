@@ -1,6 +1,7 @@
 import XCTest
 @testable import BatchKit
 import MacPeekCore
+import PrivilegedOpsKit
 
 // MARK: - Fakes
 
@@ -58,8 +59,131 @@ private func environment(brew: Bool = true, docker: Bool = true, memory: UInt64 
                      memoryBytes: { memory }, freeDiskBytes: { disk })
 }
 
-private func installer(_ runner: RuleRunner, ollama: FakeOllama = FakeOllama(), env: BatchEnvironment = environment()) -> SystemBatchInstaller {
-    SystemBatchInstaller(environment: env, quick: runner, long: runner, ollama: ollama, sleep: { _ in })
+private func installer(_ runner: RuleRunner, ollama: FakeOllama = FakeOllama(), env: BatchEnvironment = environment(),
+                       admin: AdminRunning? = nil) -> SystemBatchInstaller {
+    SystemBatchInstaller(environment: env, quick: runner, long: runner, ollama: ollama, admin: admin, sleep: { _ in })
+}
+
+/// Records what it was asked to run as administrator.
+private final class FakeAdmin: AdminRunning, @unchecked Sendable {
+    let available: Bool
+    let result: AdminResult
+    private let lock = NSLock()
+    private var _tasks: [AdminTask] = []
+
+    init(available: Bool = true, result: AdminResult = AdminResult(ok: true, message: "Installed.")) {
+        self.available = available
+        self.result = result
+    }
+
+    var tasks: [AdminTask] { lock.lock(); defer { lock.unlock() }; return _tasks }
+    func isAvailable() async -> Bool { available }
+    func run(_ task: AdminTask, requestedBy: String, progress: @escaping @Sendable (String) async -> Void) async -> AdminResult {
+        lock.lock(); _tasks.append(task); lock.unlock()
+        await progress("Installing")
+        return result
+    }
+}
+
+final class AdminBatchTests: XCTestCase {
+    private func npmEnvironment(_ npm: Bool = true) -> BatchEnvironment {
+        BatchEnvironment(brew: ExecutableLocator(candidates: ["/opt/homebrew/bin/brew"], isExecutable: { _ in true }),
+                         docker: ExecutableLocator(candidates: [], isExecutable: { _ in false }),
+                         podman: ExecutableLocator(candidates: [], isExecutable: { _ in false }),
+                         npm: ExecutableLocator(candidates: ["/usr/local/bin/npm"], isExecutable: { _ in npm }),
+                         memoryBytes: { 64 * gb }, freeDiskBytes: { 400 * gb })
+    }
+
+    func testNewKindsValidateAndOldPayloadsStillDecode() throws {
+        XCTAssertNil(BatchValidation.problem(with: BatchItem(kind: .macOSUpdate, name: "macOS Sequoia 15.2-24C101")))
+        XCTAssertNil(BatchValidation.problem(with: BatchItem(kind: .npmGlobal, name: "@anthropic-ai/claude-code")))
+        XCTAssertNotNil(BatchValidation.problem(with: BatchItem(kind: .npmGlobal, name: "TypeScript")))
+        XCTAssertNotNil(BatchValidation.problem(with: BatchItem(kind: .ollamaModel, name: "llama3", upgrade: true)))
+        XCTAssertNil(BatchValidation.problem(with: BatchItem(kind: .brewCask, name: "iterm2", upgrade: true)))
+        // What a console before upgrades sent, and what older agents receive: no `upgrade` key.
+        let old = #"{"kind":"brewCask","name":"iterm2","startService":false,"requirements":{"memoryBytes":0,"diskBytes":0}}"#
+        let item = try JSONDecoder().decode(BatchItem.self, from: Data(old.utf8))
+        XCTAssertEqual(item, BatchItem(kind: .brewCask, name: "iterm2"))
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(item), as: UTF8.self).contains("upgrade"))
+        let upgraded = BatchItem(kind: .brewCask, name: "iterm2", upgrade: true)
+        XCTAssertEqual(try JSONDecoder().decode(BatchItem.self, from: try JSONEncoder().encode(upgraded)), upgraded)
+        XCTAssertTrue(BatchPlan(name: "x", items: [BatchItem(kind: .macOSUpdate, name: "Safari18.2")]).needsAdministrator)
+        XCTAssertFalse(BatchPlan(name: "x", items: [BatchItem(kind: .brewCask, name: "iterm2")]).needsAdministrator)
+    }
+
+    func testMacOSUpdatesNeedTheHelper() async {
+        let item = BatchItem(kind: .macOSUpdate, name: "Safari18.2VenturaAuto-18.2")
+        let off = await installer(RuleRunner([]), admin: nil).check([item])
+        XCTAssertEqual(off.first?.verdict, .blocked)
+        XCTAssertEqual(off.first?.reason, SystemBatchInstaller.adminOff)
+        let unavailable = await installer(RuleRunner([]), admin: FakeAdmin(available: false)).check([item])
+        XCTAssertEqual(unavailable.first?.verdict, .blocked)
+        let admin = FakeAdmin(result: AdminResult(ok: true, message: "Installed. The Mac needs a restart to finish."))
+        let ready = await installer(RuleRunner([]), admin: admin).check([item])
+        XCTAssertEqual(ready.first?.verdict, .ready)
+        let result = await installer(RuleRunner([]), admin: admin).install(item) { _, _ in }
+        XCTAssertEqual(result, .doneWithNote("As administrator: Installed. The Mac needs a restart to finish."))
+        XCTAssertEqual(admin.tasks, [AdminTask(kind: .macOSUpdate, name: "Safari18.2VenturaAuto-18.2")])
+    }
+
+    func testACaskThatAsksForSudoGoesToTheHelperOnlyWhenOn() async {
+        let sudo = RuleRunner([(["install"], CommandOutput(stdout: "", stderr: "sudo: a password is required", status: 1))])
+        let admin = FakeAdmin()
+        let result = await installer(sudo, admin: admin).install(BatchItem(kind: .brewCask, name: "some-driver")) { _, _ in }
+        XCTAssertEqual(result, .doneWithNote("As administrator: Installed."))
+        XCTAssertEqual(admin.tasks, [AdminTask(kind: .brewCask, name: "some-driver")])
+        // A formula never goes to the helper.
+        let formula = FakeAdmin()
+        _ = await installer(sudo, admin: formula).install(BatchItem(kind: .brewFormula, name: "x")) { _, _ in }
+        XCTAssertTrue(formula.tasks.isEmpty)
+        // Off: the plain message, nothing asked.
+        let off = FakeAdmin(available: false)
+        if case .failed(let message, _) = await installer(sudo, admin: off).install(BatchItem(kind: .brewCask, name: "some-driver")) { _, _ in } {
+            XCTAssertTrue(message.contains("admin installs are off"))
+        } else { XCTFail("expected a failure") }
+        XCTAssertTrue(off.tasks.isEmpty)
+    }
+
+    func testUpgradeRunsBrewUpgradeWhenInstalled() async {
+        let runner = RuleRunner([(["list"], CommandOutput(stdout: "iterm2 3.5.0\n", stderr: "", status: 0)), (["upgrade"], ok)])
+        let item = BatchItem(kind: .brewCask, name: "iterm2", upgrade: true)
+        let check = await installer(runner).check([item])
+        XCTAssertEqual(check.first?.verdict, .ready)
+        let result = await installer(runner).install(item) { _, _ in }
+        XCTAssertEqual(result, .done)
+        XCTAssertTrue(runner.calls.contains { $0.suffix(3) == ["upgrade", "--cask", "iterm2"] })
+        // Not installed yet: an upgrade item installs it.
+        let fresh = RuleRunner([(["list"], CommandOutput(stdout: "", stderr: "", status: 1)), (["install"], ok)])
+        _ = await installer(fresh).install(item) { _, _ in }
+        XCTAssertTrue(fresh.calls.contains { $0.suffix(3) == ["install", "--cask", "iterm2"] })
+    }
+
+    func testNpmRunsAsTheUserFirstThenTheHelperOnEACCES() async {
+        let item = BatchItem(kind: .npmGlobal, name: "typescript")
+        let fine = RuleRunner([(["install", "--global"], ok)])
+        let admin = FakeAdmin()
+        let done = await installer(fine, env: npmEnvironment(), admin: admin).install(item) { _, _ in }
+        XCTAssertEqual(done, .done)
+        XCTAssertTrue(admin.tasks.isEmpty)
+        XCTAssertEqual(fine.calls.first?.suffix(4), ["/usr/local/bin/npm", "install", "--global", "typescript@latest"])
+        let denied = RuleRunner([(["install", "--global"], CommandOutput(stdout: "", stderr: "npm ERR! code EACCES", status: 243))])
+        let viaAdmin = await installer(denied, env: npmEnvironment(), admin: admin).install(item) { _, _ in }
+        XCTAssertEqual(viaAdmin, .doneWithNote("As administrator: Installed."))
+        XCTAssertEqual(admin.tasks, [AdminTask(kind: .npmGlobal, name: "typescript")])
+        let noNpm = await installer(fine, env: npmEnvironment(false)).check([item])
+        XCTAssertEqual(noNpm.first?.verdict, .blocked)
+    }
+
+    func testRunnerShowsTheNote() async {
+        let admin = FakeAdmin(result: AdminResult(ok: true, message: "Installed."))
+        let runner = BatchRunner(installer: installer(RuleRunner([]), admin: admin))
+        let plan = BatchPlan(id: "a1", name: "Updates", items: [BatchItem(kind: .macOSUpdate, name: "Safari18.2")])
+        await runner.start(plan, by: "Studio", log: { _, _ in })
+        await runner.idle()
+        let state = await runner.status(id: "a1").first?.items.first
+        XCTAssertEqual(state?.phase, .done)
+        XCTAssertEqual(state?.detail, "As administrator: Installed.")
+    }
 }
 
 // MARK: - Validation
@@ -73,7 +197,8 @@ final class BatchValidationTests: XCTestCase {
         XCTAssertNil(BatchValidation.problem(with: BatchItem(kind: .ollamaModel, name: "hf.co/bartowski/Llama-3.2-1B-Instruct-GGUF:Q4_K_M")))
         XCTAssertNil(BatchValidation.problem(with: BatchItem(kind: .containerImage, name: "ghcr.io/team/app:1.2")))
         for bad in ["--force", "-x", "a b", "a;rm", "a$(x)", "", "../x", "a\nb"] {
-            for kind in BatchItem.Kind.allCases {
+            // macOS update labels have spaces ("macOS Sequoia 15.2-24C101"); they never reach a shell.
+            for kind in BatchItem.Kind.allCases where !(kind == .macOSUpdate && bad == "a b") {
                 XCTAssertNotNil(BatchValidation.problem(with: BatchItem(kind: kind, name: bad)), "\(kind) \(bad)")
             }
         }
@@ -202,7 +327,7 @@ final class BatchInstallerTests: XCTestCase {
     func testBrewFailuresGetPlainMessages() async {
         let sudo = RuleRunner([(["install"], CommandOutput(stdout: "", stderr: "sudo: a password is required", status: 1))])
         let result = await installer(sudo).install(BatchItem(kind: .brewCask, name: "some-driver")) { _, _ in }
-        XCTAssertEqual(result, .failed("some-driver needs an administrator password to install. Batches never use one.",
+        XCTAssertEqual(result, .failed("some-driver needs an administrator password to install, and admin installs are off on this Mac. Its admin can turn them on: sudo macpeek-agent set admin-installs on",
                                        output: "sudo: a password is required"))
         let missing = RuleRunner([(["install"], CommandOutput(stdout: "", stderr: "Error: No available formula with the name \"nope\".", status: 1))])
         let second = await installer(missing).install(BatchItem(kind: .brewFormula, name: "nope")) { _, _ in }

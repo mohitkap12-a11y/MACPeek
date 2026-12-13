@@ -259,7 +259,8 @@ public struct RequestHandler: Sendable {
         let extras = await readers.historyAndAlerts()
         return MacServices(host: host, allowActions: settings.allowActions, allowInstalls: settings.allowInstalls,
                            allowFromAnywhere: settings.allowFromAnywhere, tunnels: settings.tunnels,
-                           remoteLogin: readers.remoteLogin(), history: extras?.history, alerts: extras?.alerts)
+                           remoteLogin: readers.remoteLogin(), history: extras?.history, alerts: extras?.alerts,
+                           allowAdminInstalls: host == MacServices.agent ? settings.allowAdminInstalls : nil)
     }
 
     private func read(_ request: Envelope, console: PairedConsole, settings: RemoteSettings) async throws -> Envelope {
@@ -273,7 +274,8 @@ public struct RequestHandler: Sendable {
                                                      tunnels: console.role.mayAct ? settings.tunnels : .off,
                                                      installsAllowed: settings.allowActions && settings.allowInstalls && console.role.mayAct,
                                                      features: RemoteFeature.all,
-                                                     services: await services(settings)))
+                                                     services: await services(settings),
+                                                     adminInstallsAllowed: settings.adminInstallsEffective && console.role.mayAct))
         case .deviceInfo: return try request.response(readers.device())
         case .cpuTopology: return try request.response(readers.cpuTopology())
         case .cpuSnapshot: return try request.response(try readers.cpuSnapshot())
@@ -422,7 +424,8 @@ public struct RequestHandler: Sendable {
             case .batchStart:
                 let plan = try request.body(BatchPlan.self)
                 event = "Start batch “\(plan.name)” (\(plan.items.count) \(plan.items.count == 1 ? "item" : "items"))"
-                if let refusal = refusal(console: console, settings: settings) ?? installRefusal(settings) {
+                if let refusal = refusal(console: console, settings: settings) ?? installRefusal(settings)
+                    ?? adminRefusal(plan, settings) {
                     return (request.failure(refusal), ActionRecord(event: event, outcome: "Refused: \(refusal.message)"))
                 }
                 if let problem = BatchValidation.problem(with: plan) {
@@ -463,6 +466,15 @@ public struct RequestHandler: Sendable {
     /// Installing needs "Allow installs" on top of "Allow actions". Older consoles know only `actionsDisabled`.
     private func installRefusal(_ settings: RemoteSettings) -> RemoteError? {
         settings.allowInstalls ? nil : RemoteError(.actionsDisabled, "Installs are turned off on this Mac.")
+    }
+
+    /// macOS updates always need administrator rights: only with "Admin installs" on (`macpeek-agent` only). Casks and
+    /// npm packages that turn out to need them are refused item by item, by the helper.
+    private func adminRefusal(_ plan: BatchPlan, _ settings: RemoteSettings) -> RemoteError? {
+        guard plan.needsAdministrator, !settings.allowAdminInstalls else { return nil }
+        return RemoteError(.actionsDisabled, host == MacServices.agent
+            ? "Admin installs are turned off on this Mac. Its admin can turn them on: sudo macpeek-agent set admin-installs on"
+            : "macOS updates install only on Macs running macpeek-agent with admin installs on.")
     }
 
     static func outcome(_ result: ContainerActionResult) -> String {

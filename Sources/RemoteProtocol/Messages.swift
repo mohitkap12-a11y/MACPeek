@@ -193,6 +193,10 @@ public struct Capabilities: Equatable, Codable, Sendable {
     /// Whether this console may start batches right now: it may act, and the person at the Mac allows actions and
     /// installs. Nil from a MacPeek without batches.
     public let installsAllowed: Bool?
+    /// Whether this console may start batches with items that need administrator rights (macOS updates; casks and npm
+    /// packages that need them): installs are allowed and the Mac's admin turned on admin installs in `macpeek-agent`.
+    /// Nil from a MacPeek before 2.2.
+    public let adminInstallsAllowed: Bool?
     /// What this agent understands beyond its operations, e.g. `device.v2` (version 2 device certificates: access caps
     /// and Mac scopes, which MacPeek Remote's AI assistants need). Nil from a MacPeek before 2.1.
     public let features: [String]?
@@ -202,8 +206,9 @@ public struct Capabilities: Equatable, Codable, Sendable {
 
     public init(protocolVersion: Int = RemoteProtocolVersion.current, agentVersion: String, device: DeviceInfo,
                 operations: [Operation], actionsAllowed: Bool, tunnels: TunnelPolicy? = nil, installsAllowed: Bool? = nil,
-                features: [String]? = nil, services: MacServices? = nil) {
+                features: [String]? = nil, services: MacServices? = nil, adminInstallsAllowed: Bool? = nil) {
         self.protocolVersion = protocolVersion
+        self.adminInstallsAllowed = adminInstallsAllowed
         self.agentVersion = agentVersion
         self.device = device
         self.operations = operations
@@ -227,6 +232,8 @@ public struct MacServices: Equatable, Codable, Sendable {
     public var host: String
     public var allowActions: Bool
     public var allowInstalls: Bool
+    /// `macpeek-agent`'s admin installs. Nil from MacPeek.app and from agents before 2.2.
+    public var allowAdminInstalls: Bool?
     public var allowFromAnywhere: Bool
     public var tunnels: TunnelPolicy
     /// macOS Remote Login (the SSH server that SSH and SSH tunnels reach). Nil when it could not be read.
@@ -239,8 +246,9 @@ public struct MacServices: Equatable, Codable, Sendable {
     public static let agent = "agent"
 
     public init(host: String, allowActions: Bool, allowInstalls: Bool, allowFromAnywhere: Bool, tunnels: TunnelPolicy,
-                remoteLogin: Bool? = nil, history: Bool? = nil, alerts: Bool? = nil) {
+                remoteLogin: Bool? = nil, history: Bool? = nil, alerts: Bool? = nil, allowAdminInstalls: Bool? = nil) {
         self.host = host
+        self.allowAdminInstalls = allowAdminInstalls
         self.allowActions = allowActions
         self.allowInstalls = allowInstalls
         self.allowFromAnywhere = allowFromAnywhere

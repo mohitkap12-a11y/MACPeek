@@ -71,6 +71,48 @@ public enum LaunchdJob {
         """
     }
 
+    /// The root helper for admin installs (docs/admin-installs.md): `macpeek-agent admin-helper`, as root, loaded only
+    /// while admin installs are on. It runs nothing but `PrivilegedOpsKit`'s fixed tasks, asked over a socket only the
+    /// agent's user can open.
+    public static let adminLabel = "\(AgentPaths.label).admin"
+
+    public static func adminPlistPath(_ paths: AgentPaths) -> String {
+        ((paths.launchDaemonPlist as NSString).deletingLastPathComponent as NSString).appendingPathComponent("\(adminLabel).plist")
+    }
+
+    public static func adminPlist(paths: AgentPaths) -> String {
+        func xml(_ s: String) -> String {
+            s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        }
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+          <key>Label</key><string>\(adminLabel)</string>
+          <key>ProgramArguments</key>
+          <array>
+            <string>\(xml(paths.binary))</string>
+            <string>admin-helper</string>
+          </array>
+          <key>RunAtLoad</key><true/>
+          <key>KeepAlive</key><true/>
+          <key>ThrottleInterval</key><integer>10</integer>
+          <key>ProcessType</key><string>Background</string>
+          <key>StandardOutPath</key><string>\(xml(paths.logFile))</string>
+          <key>StandardErrorPath</key><string>\(xml(paths.logFile))</string>
+          <key>EnvironmentVariables</key>
+          <dict>
+            <key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string>
+          </dict>
+        </dict>
+        </plist>
+
+        """
+    }
+
+    public static let adminDomainTarget = "system/\(adminLabel)"
+
     /// The `UserName` of an installed job, so later commands know whose files the data folder holds.
     public static func user(inPlist text: String) -> String? {
         guard let range = text.range(of: "<key>UserName</key>") else { return nil }

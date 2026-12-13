@@ -1,32 +1,69 @@
 import Foundation
+import PrivilegedOpsKit
 
-/// One thing a batch installs. Version 1 installs only what needs no administrator password: Homebrew packages, Ollama
-/// models and container images. Every name is checked by `BatchValidation` before any command is built.
+/// One thing a batch installs. Homebrew packages, Ollama models and container images install as the agent's user, with no
+/// administrator password. macOS updates, and Homebrew casks and global npm packages that turn out to need
+/// administrator rights, go to `macpeek-agent`'s root helper, only while the Mac's admin turned on admin installs
+/// (`sudo macpeek-agent set admin-installs on`; docs/admin-installs.md). Every name is checked by `BatchValidation` before
+/// any command is built.
 public struct BatchItem: Equatable, Hashable, Codable, Sendable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         /// `brew install <name>`.
         case brewFormula
-        /// `brew install --cask <name>`. A cask that needs an administrator password fails with an explanation.
+        /// `brew install --cask <name>`. A cask that needs an administrator password goes to the admin helper when admin
+        /// installs are on, and fails with an explanation when they are off.
         case brewCask
         /// A model pulled through the Mac's running Ollama (`POST /api/pull` on 127.0.0.1:11434).
         case ollamaModel
         /// `docker pull <reference>`.
         case containerImage
+        /// `softwareupdate --install <label>`: always with administrator rights, so only with admin installs on.
+        /// Unknown to MacPeek before 2.2.
+        case macOSUpdate
+        /// `npm install --global <name>@latest` as the agent's user; with administrator rights when npm's global folder
+        /// is not the user's and admin installs are on. Unknown to MacPeek before 2.2.
+        case npmGlobal
     }
 
     public let kind: Kind
-    /// A Homebrew formula or cask, an Ollama model ("llama3.3:70b") or an image reference ("postgres:17").
+    /// A Homebrew formula or cask, an Ollama model ("llama3.3:70b"), an image reference ("postgres:17"), a macOS update
+    /// label as `softwareupdate --list` prints it, or an npm package.
     public let name: String
     /// Only for `brewFormula`: run `brew services start <name>` afterwards (e.g. Ollama, so its models can be pulled).
     public let startService: Bool
+    /// Only for Homebrew items: when it is already installed, `brew upgrade` it instead of skipping it.
+    public let upgrade: Bool
     /// What the console knows the item needs, from its catalog. Checked before anything downloads.
     public let requirements: BatchRequirements
 
-    public init(kind: Kind, name: String, startService: Bool = false, requirements: BatchRequirements = .none) {
+    public init(kind: Kind, name: String, startService: Bool = false, upgrade: Bool = false, requirements: BatchRequirements = .none) {
         self.kind = kind
         self.name = name
         self.startService = startService
+        self.upgrade = upgrade
         self.requirements = requirements
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, name, startService, upgrade, requirements }
+
+    // Items from consoles before upgrades have no `upgrade`.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decode(Kind.self, forKey: .kind)
+        name = try c.decode(String.self, forKey: .name)
+        startService = try c.decode(Bool.self, forKey: .startService)
+        upgrade = try c.decodeIfPresent(Bool.self, forKey: .upgrade) ?? false
+        requirements = try c.decode(BatchRequirements.self, forKey: .requirements)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(name, forKey: .name)
+        try c.encode(startService, forKey: .startService)
+        // Left out when false, so what older agents receive is unchanged.
+        if upgrade { try c.encode(upgrade, forKey: .upgrade) }
+        try c.encode(requirements, forKey: .requirements)
     }
 
     /// "Homebrew ollama", "Ollama model llama3.3:70b", "Image postgres:17".
@@ -36,8 +73,31 @@ public struct BatchItem: Equatable, Hashable, Codable, Sendable {
         case .brewCask: return "Homebrew cask \(name)"
         case .ollamaModel: return "Ollama model \(name)"
         case .containerImage: return "Image \(name)"
+        case .macOSUpdate: return "macOS update \(name)"
+        case .npmGlobal: return "npm package \(name)"
         }
     }
+
+    /// Always needs administrator rights, so the Mac must allow admin installs.
+    public var needsAdministrator: Bool { kind == .macOSUpdate }
+
+    /// May need administrator rights, depending on the Mac (a cask with a `.pkg`, npm in a folder the user can't write).
+    public var mayNeedAdministrator: Bool { kind == .macOSUpdate || kind == .brewCask || kind == .npmGlobal }
+
+    /// The task the admin helper runs for this item, or nil when it never needs one.
+    public var adminTask: AdminTask? {
+        switch kind {
+        case .macOSUpdate: return AdminTask(kind: .macOSUpdate, name: name)
+        case .npmGlobal: return AdminTask(kind: .npmGlobal, name: name)
+        case .brewCask: return AdminTask(kind: .brewCask, name: name, upgrade: upgrade)
+        case .brewFormula, .ollamaModel, .containerImage: return nil
+        }
+    }
+}
+
+public extension BatchPlan {
+    /// Whether any item always needs administrator rights.
+    var needsAdministrator: Bool { items.contains(where: \.needsAdministrator) }
 }
 
 /// Memory and disk an item needs. Zero means "not known".

@@ -20,6 +20,8 @@ public enum AgentCommand: Equatable, Sendable {
     case doctor(json: Bool)
     /// `auto`: the daily root job; installs only when auto-update is on.
     case update(checkOnly: Bool, auto: Bool)
+    /// The root helper for admin installs, as launchd runs it while they are on. Not for people to run.
+    case adminHelper
     case version
     case help(topic: String?)
 
@@ -104,6 +106,9 @@ public enum AgentCommand: Equatable, Sendable {
         case "update", "upgrade":
             try noExtras(["--check", "--auto"])
             return .update(checkOnly: flags.contains("--check"), auto: flags.contains("--auto"))
+        case "admin-helper":
+            try noExtras()
+            return .adminHelper
         case "version", "--version", "-v":
             try noExtras()
             return .version
@@ -119,7 +124,7 @@ public enum AgentCommand: Equatable, Sendable {
         switch self {
         case .run, .status, .config, .logs, .doctor, .version, .help: return false
         case .update(let checkOnly, _): return !checkOnly
-        case .login, .logout, .set, .start, .stop, .restart, .install, .uninstall: return true
+        case .login, .logout, .set, .start, .stop, .restart, .install, .uninstall, .adminHelper: return true
         }
     }
 
@@ -137,6 +142,8 @@ public enum AgentCommand: Equatable, Sendable {
             let rows = AgentConfig.Key.allCases.map { "  \($0.rawValue.padding(toLength: 12, withPad: " ", startingAt: 0)) \($0.help)" }
             return "Usage: sudo macpeek-agent set KEY VALUE\n\n" + rows.joined(separator: "\n")
                 + "\n\nExamples:\n  sudo macpeek-agent set actions on\n  sudo macpeek-agent set tunnels 22,3000\n  sudo macpeek-agent set name \"Lab 3 · Bench 12\""
+                + "\n\nadmin-installs starts a small root helper that runs only macOS updates, Homebrew casks and global npm"
+                + "\npackages for batches, and nothing else. Off stops and removes it. https://remote.macpeekapp.com/agent/#admin-installs"
         case "uninstall", "remove":
             return """
             Usage: sudo macpeek-agent uninstall [--purge]
