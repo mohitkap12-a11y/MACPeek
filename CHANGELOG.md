@@ -3,6 +3,8 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+
+## [2.1.0] - 2026-12-13
 ### Added
 - **Version 2 device certificates** for MacPeek Remote's AI assistants ([docs/remote.md](docs/remote.md#certificates)):
   a device can carry its own access cap (read only, or view and act) and the Macs it may reach, both checked on this Mac
