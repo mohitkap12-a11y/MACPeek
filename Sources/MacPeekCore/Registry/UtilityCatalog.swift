@@ -115,11 +115,12 @@ public enum UtilityCatalog {
     )
     public static let updatePeek = UtilityInfo(
         id: "updatepeek", name: "UpdatePeek", question: "What updates are available?",
-        tagline: "See macOS, Homebrew and npm updates.",
-        summary: "Shows your macOS version and build and the updates macOS lists (from its own record, or when you press Check now and it asks Apple's update servers), with a button that opens Software Update. When you press Check it also lists outdated Homebrew packages and outdated global npm packages, and can update one npm package after you confirm. It never installs macOS or Homebrew updates and never claims your Mac is up to date.",
+        tagline: "See and install macOS, Homebrew and npm updates.",
+        summary: "Shows your macOS version and build, the updates macOS lists, and outdated Homebrew packages and global npm packages, with Check All to ask them at once. Update or Update All upgrades Homebrew and npm packages as you; macOS updates, and apps whose installer needs your password, install with macOS's own password dialog while Settings ▸ Updates allows it. It never claims your Mac is up to date: it only reports what those tools say.",
         icon: "arrow.triangle.2.circlepath", category: .everyday, availability: .available,
-        reads: ["The macOS version and build; macOS's own Software Update record (/Library/Preferences/com.apple.SoftwareUpdate.plist); `softwareupdate --list` only when you press Check now, which asks Apple's update servers; `brew outdated` (read-only, no brew update) only when you press Check; `npm outdated -g` only when you press Check, which asks the npm registry; `npm install -g <package>@latest` only for the one package you press Update on and confirm"],
-        permissions: ["None. macOS and Homebrew updates are never installed from MacPeek, and npm is never run with elevated rights."]
+        reads: ["The macOS version and build; macOS's own Software Update record (/Library/Preferences/com.apple.SoftwareUpdate.plist); `softwareupdate --list` only when you press Check, which asks Apple's update servers; `brew outdated` (read-only, no brew update) only when you press Check; `npm outdated -g` only when you press Check, which asks the npm registry",
+                "Only when you press Update, Update All or Install: `brew upgrade <package>` and `npm install -g <package>@latest` as you; `softwareupdate --install`, and a cask or npm update that needs it, with administrator rights through macOS's password dialog"],
+        permissions: ["None to read. Administrator rights only for the one update you confirm, through macOS's own password dialog, which MacPeek never sees; turn this off in Settings ▸ Updates."]
     )
 
     public static let gpuPeek = UtilityInfo(

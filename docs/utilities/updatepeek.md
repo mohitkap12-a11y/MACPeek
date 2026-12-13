@@ -1,7 +1,7 @@
 # UpdatePeek
 
 **Question:** What updates are available?
-**Non-goals:** installing macOS or Homebrew updates, scheduling updates, replacing Software Update or vendor updaters.
+**Non-goals:** scheduling updates, updating apps outside Homebrew, replacing Software Update or vendor updaters.
 
 ## What it shows
 - **macOS version and build** (`ProcessInfo` + `sysctl kern.osversion`).
@@ -13,8 +13,8 @@
   - **Check now** runs `softwareupdate --list`, which asks Apple's update servers. The result is either the list of updates
     (name, version, Recommended, Restart required) or "macOS reports no new software available", with the time of the check.
     Anything the output parser does not recognise is a failure ("could not be understood"), never "nothing to do".
-- **Open Software Update** (prominent button): opens System Settings → General → Software Update, where updates are
-  installed. MacPeek never installs macOS updates.
+- **Check All** at the top asks Software Update, Homebrew and npm at once, and says how many updates are known.
+- **Open Software Update**: opens System Settings → General → Software Update.
 - **Homebrew** (only if installed at `/opt/homebrew/bin/brew` or `/usr/local/bin/brew`): press **Check** to run
   `brew outdated --json=v2`. Shown per package: kind, installed → current version, with the source and check time.
   "Homebrew reports no outdated packages" is shown as exactly that.
@@ -52,32 +52,39 @@ as a package. Output is JSON-parsed strictly; anything else is "could not be und
 error text are never shown. "Latest" can be a new major version, and the UI says to read the package's notes first.
 
 ## Update actions
-- macOS: opens Software Update. Nothing is installed.
-- Homebrew: **Copy command** (`brew upgrade <name>` / `brew upgrade --cask <name>`) for you to run in Terminal. Offered only
-  for a package Homebrew just listed, with a validated name (no leading `-`, restricted character set). MacPeek does not run
-  `brew upgrade`: cask upgrades can ask for a password and the no-elevation route is not verified.
-- npm: **Update** and **Copy command** (`npm install -g <name>@latest`).
-  - **Update** asks you to confirm the exact command, then runs it: `/usr/bin/env PATH=… <npm> install --global --no-audit
-    --no-fund <name>@latest`, 300 s limit, one package at a time. It is offered only for a package npm just listed, with a
-    strictly validated npm name (lowercase letters, digits and `- . _ ~`, optionally `@scope/name`, never starting with `.`,
-    `_` or `-`), so a name can never become an option or a second argument. Installing runs the package's own install scripts,
-    exactly as it would in Terminal, and downloads from the registry.
-  - It **never elevates**. If npm cannot write to its global folder (common with the nodejs.org installer, which installs
-    under `/usr/local`), the install fails with a fixed explanation and the row shows the **same command with `sudo` in
-    front** (`sudo npm install -g <name>@latest`) with a copy button, to paste into Terminal. The password is typed in
-    Terminal; MacPeek never sees it and never runs `sudo` itself. The row says the package's install scripts then run as
-    administrator, so it should be used only for packages you trust, and that fixing npm's folder permissions (or using a
-    Node install your user owns, such as Homebrew's) avoids needing it. The command is offered only for a strictly validated
-    name, so it cannot contain shell metacharacters (names starting with `~` are rejected too, which a shell would expand).
-    npm's own error text is never shown.
-  - An update that has started is **not cancelled** when you leave the screen, so an install is never interrupted halfway;
-    the result shows when you return. After a successful update npm is asked again (if the screen is open), so the list
-    shows what is really left.
+Everything runs only when you press its button, one update at a time. An update that has started is **not cancelled**
+when you leave the screen; its result shows on its row when you return, and the list is checked again afterwards.
+
+- **Homebrew: Update / Update All.** `brew upgrade <formula>` or `brew upgrade --cask <cask>` as you: fixed `/usr/bin/env`
+  argument array with `HOMEBREW_NO_AUTO_UPDATE=1`, `HOMEBREW_NO_ANALYTICS=1`, `HOMEBREW_NO_ENV_HINTS=1`, 30-minute limit,
+  only for a package Homebrew just listed with a validated name (no leading `-`, restricted characters). A formula never
+  needs administrator rights. A cask whose installer calls `sudo` fails at once (no terminal to ask in); with
+  **administrator updates** on it then runs again through macOS's password dialog
+  ([admin-installs.md](../admin-installs.md): Homebrew runs as you, with `sudo` allowed only while that upgrade runs),
+  otherwise the row says to run it in Terminal. **Copy command** is always there.
+- **npm: Update / Update All.** Update asks you to confirm (latest can be a new major version), then runs
+  `/usr/bin/env PATH=… <npm> install --global --no-audit --no-fund <name>@latest` as you, 300 s limit, only for a package npm
+  just listed with a strictly validated npm name (lowercase letters, digits and `- . _ ~`, optionally `@scope/name`, never
+  starting with `.`, `_`, `-` or `~`). Installing runs the package's own install scripts, as it would in Terminal. If npm
+  can't write to its global folder (the nodejs.org installer puts it under `/usr/local`), the row shows
+  `sudo npm install -g <name>@latest` to copy, and with administrator updates on, **Update as Administrator…**, which asks
+  again (the install scripts then run as root) before macOS asks for the password.
+- **macOS: Install… / Install All Recommended…** (administrator updates on). `softwareupdate --install <label>
+  --agree-to-license` for one update `softwareupdate --list` listed by label, or `--recommended` for all of them (also when
+  only macOS's own record listed them). After you confirm, macOS asks for the password. Updates that need a restart say so;
+  MacPeek never restarts the Mac. On Apple silicon macOS upgrades themselves need a volume owner's password, which
+  `softwareupdate` can't take this way: the row says to use Software Update.
+
+### Administrator updates
+Settings ▸ Updates ▸ **Install updates that need your password** (on by default). Each one is one of
+`PrivilegedOpsKit`'s fixed tasks, the same plan `macpeek-agent`'s admin helper runs, handed to
+`do shell script … with administrator privileges`: macOS shows its own password dialog, MacPeek never sees the password
+and keeps no rights afterwards. Off: UpdatePeek never asks for a password and shows the command to run in Terminal.
 
 ## Permissions and privacy
-No permission needed. MacPeek makes no network request of its own, but **three actions use the network**, each only when you press
-its button: **Check now** (Apple's update servers), the **npm Check** (the npm registry, which sees the names of your global
-packages) and an npm **Update** (the registry serves the package). Homebrew's check makes no request (auto-update is switched
+No permission needed to read. MacPeek makes no network request of its own, but the checks and updates use the network,
+each only when you press its button: **Check** for macOS (Apple's update servers), the **npm Check** (the npm registry,
+which sees the names of your global packages), and every update (Apple, Homebrew or npm serve the download). Homebrew's check makes no request (auto-update is switched
 off). Nothing runs when you open the screen except reading the local Software Update record.
 
 ## Minimum macOS
@@ -88,6 +95,8 @@ off). Nothing runs when you open the screen except reading the local Software Up
 `error` object, `softwareupdate --list` parsing incl. "no new software", titles with commas, unrecognised output, the local
 record incl. wrong types and oversized files, fixed argv for every command, missing tools, failure mapping, install gating and
 malicious names). Manual: Homebrew and npm absent; present with and without outdated packages; broken (e.g. rename `brew`);
-offline for npm and Check now; npm from nvm (expect "not found"); an npm global folder you cannot write to (expect the
-permission explanation, not a prompt); a Mac with a pending macOS update (compare with Software Update) and one without;
+offline for npm and Check; npm from nvm (expect "not found"); an npm global folder you cannot write to (expect the
+command, and Update as Administrator… only while administrator updates are on); a formula and a cask Update, Update All, and
+a cask whose installer asks for a password (expect macOS's dialog, or the Terminal hint with the setting off); macOS Install…
+and Install All Recommended… (Cancel in the dialog shows "Cancelled."); a Mac with a pending macOS update (compare with Software Update) and one without;
 older and newest macOS. Do not install anything except a throwaway npm package during tests.

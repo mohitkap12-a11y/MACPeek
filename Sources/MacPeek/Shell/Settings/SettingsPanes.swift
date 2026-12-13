@@ -211,9 +211,17 @@ struct ProcessesSettingsPane: View {
 
 struct UpdatesSettingsPane: View {
     @EnvironmentObject private var updater: UpdaterService
+    @EnvironmentObject private var settings: AppSettings
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Install updates that need your password", isOn: $settings.updatePeekAdminInstalls)
+            } header: {
+                Text("UpdatePeek")
+            } footer: {
+                SettingsFootnote("Lets UpdatePeek install macOS updates, and Homebrew and npm updates that need administrator rights. macOS asks for your password each time, in its own dialog; MacPeek never sees it and keeps no rights afterwards. Off: UpdatePeek shows the command to run in Terminal instead.")
+            }
             if updater.isAvailable {
                 Section {
                     Toggle("Check for updates automatically", isOn: $updater.automaticallyChecks)

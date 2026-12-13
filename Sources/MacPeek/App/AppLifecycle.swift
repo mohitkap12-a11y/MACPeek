@@ -94,14 +94,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
 
         let soundStore = SoundStore(service: SoundPeekService(provider: CoreAudioDeviceProvider()),
                                     observer: CoreAudioChangeObserver())
-        let updateLocator = StandardHomebrewLocator()
-        let npmLocator = StandardNpmLocator()
-        let updateStore = UpdateStore(service: UpdateStatusService(
-            os: SystemOperatingSystem(), locator: updateLocator,
-            homebrew: BrewOutdatedChecker(locator: updateLocator),
-            npmLocator: npmLocator, npm: NpmOutdatedChecker(locator: npmLocator),
-            npmInstaller: NpmGlobalInstaller(locator: npmLocator),
-            macOSRecord: PreferencesSoftwareUpdateRecord(), macOSChecker: SoftwareUpdateChecker()))
+        let updateStore = UpdateStore(service: .system(), settings: settings)
 
         // GPUPeek's power sampler subscribes to macOS's energy counters once; it is only sampled while GPUPeek is open.
         let gpuReader = SystemGPUReader(power: IOReportPowerSampler(), deviceFacts: MetalDeviceFactsReader())

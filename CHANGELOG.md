@@ -3,6 +3,16 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+### Added
+- **UpdatePeek installs updates.** **Check All** asks Software Update, Homebrew and npm at once; **Update** and **Update
+  All** upgrade Homebrew formulae and apps and global npm packages as you; **Install…** and **Install All Recommended…**
+  install macOS updates. Updates that need administrator rights (macOS updates, casks whose installer asks for a password,
+  npm packages in a root-owned folder) use macOS's own password dialog, while Settings ▸ Updates ▸ **Install updates that
+  need your password** is on (it is by default).
+- `updates.snapshot`: what is out of date on a Mac, for MacPeek Remote's UpdatePeek and its fleet Updates page. Answers at
+  once from the last check (at most an hour old) and checks in the background; a console may ask for a fresh check at most
+  once a minute. Both MacPeek.app and `macpeek-agent` answer it. Older consoles don't ask.
+- `softwareupdate --list` results carry each update's install label (`MacOSUpdate.label`).
 
 ## [2.2.0] - 2026-12-13
 ### Added

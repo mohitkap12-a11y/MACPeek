@@ -24,7 +24,9 @@ public enum AdminUpdates {
         switch task.kind {
         case .brewCask: return "MacPeek wants to upgrade \(task.name) with Homebrew. Its installer needs administrator rights."
         case .npmGlobal: return "MacPeek wants to install \(task.name)@latest with npm into a folder only an administrator can change."
-        case .macOSUpdate: return "MacPeek wants to install the macOS update \(task.name)."
+        case .macOSUpdate:
+            if task.name == AdminTask.allRecommended { return "MacPeek wants to install every recommended macOS update." }
+            return "MacPeek wants to install the macOS update \(task.name)."
         }
     }
 

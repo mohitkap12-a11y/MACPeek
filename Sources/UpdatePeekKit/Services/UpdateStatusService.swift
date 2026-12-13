@@ -258,6 +258,14 @@ public struct UpdateStatusService: Sendable {
         self.macOSChecker = macOSChecker
     }
 
+    /// The real thing: Homebrew and npm in their standard places, macOS's own record and `softwareupdate`.
+    public static func system() -> UpdateStatusService {
+        let brew = StandardHomebrewLocator(), npm = StandardNpmLocator()
+        return UpdateStatusService(os: SystemOperatingSystem(), locator: brew, homebrew: BrewOutdatedChecker(locator: brew),
+                                   npmLocator: npm, npm: NpmOutdatedChecker(locator: npm), npmInstaller: NpmGlobalInstaller(locator: npm),
+                                   macOSRecord: PreferencesSoftwareUpdateRecord(), macOSChecker: SoftwareUpdateChecker())
+    }
+
     public func operatingSystem() -> OperatingSystemInfo { os.current() }
 
     /// Cheap and local: is Homebrew present? Does not run it.

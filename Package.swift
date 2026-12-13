@@ -103,13 +103,13 @@ let package = Package(
         .target(name: "PrivilegedOpsKit", path: "Sources/PrivilegedOpsKit"),
         .target(name: "BatchKit", dependencies: ["MacPeekCore", "PrivilegedOpsKit"], path: "Sources/BatchKit"),
         .target(name: "RemoteProtocol", dependencies: ["RemoteCrypto", "MacPeekCore", "PortPeekKit", "ProcessPeekKit", "ContainerPeekKit",
-                                                       "BatchKit", "ModelPeekKit"],
+                                                       "BatchKit", "ModelPeekKit", "UpdatePeekKit"],
                 path: "Sources/RemoteProtocol"),
         .target(
             name: "RemoteAgent",
             dependencies: ["RemoteCrypto", "RemoteProtocol", "MacPeekCore", "CPUPeekKit", "MemoryPeekKit", "DiskPeekKit",
                            "NetPeekKit", "PortPeekKit", "ProcessPeekKit", "SleepPeekKit", "DNSPeekKit", "USBPeekKit",
-                           "ContainerPeekKit", "GPUPeekKit", "ModelPeekKit", "VitalsKit", "SensorsKit", "BatchKit"],
+                           "ContainerPeekKit", "GPUPeekKit", "ModelPeekKit", "VitalsKit", "SensorsKit", "BatchKit", "UpdatePeekKit"],
             path: "Sources/RemoteAgent"
         ),
         // The headless agent's logic: settings, identity file, command line, launchd job, status, doctor and its own
@@ -227,7 +227,7 @@ let package = Package(
             name: "RemoteAgentTests",
             dependencies: ["RemoteAgent", "RemoteCrypto", "RemoteProtocol", "MacPeekCore", "CPUPeekKit", "MemoryPeekKit",
                            "DiskPeekKit", "NetPeekKit", "PortPeekKit", "ProcessPeekKit", "SleepPeekKit", "DNSPeekKit",
-                           "USBPeekKit", "ContainerPeekKit", "GPUPeekKit", "ModelPeekKit", "VitalsKit", "SensorsKit", "BatchKit"],
+                           "USBPeekKit", "ContainerPeekKit", "GPUPeekKit", "ModelPeekKit", "VitalsKit", "SensorsKit", "BatchKit", "UpdatePeekKit"],
             path: "Tests/RemoteAgentTests"
         ),
     ]
