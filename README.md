@@ -69,8 +69,6 @@ styles them the way you like, with a live preview on a light and a dark menu bar
 | **Traffic** | Green when calm, amber then red when it matters |
 | **Quiet** | MacPeek's icon only, with a count when a reading needs you |
 
-<img src="docs/screenshots/menubar-looks.png" width="700" alt="The seven menu-bar looks, each on a light and a dark menu bar: Native, Accent, Capsule, Glow, Terminal, Traffic and Quiet">
-
 **Menu bar follows app accent** keeps it in your theme's accent, and a small **CPU trend line** shows the last minute.
 Then fine-tune:
 
@@ -83,8 +81,6 @@ Then fine-tune:
 | **Text** | Size (small, regular, large), typeface (System, Rounded, Monospaced), weight (regular, medium, bold) |
 | **Separator and spacing** | Space, line or dot; tight, normal or wide |
 | **Icon** | MacPeek's magnifier, a gauge, a pulse, a chip, or none while readings are shown |
-
-<img src="docs/screenshots/menubar-presets.png" width="620" alt="The five menu-bar presets, each on a light and a dark menu bar: Classic, Minimal, Meters with bar gauges, Colourful with rings coloured by load, and Stacked">
 
 The item is sized for the widest value each reading can show, so it never jumps as numbers change, and a monochrome
 style stays a template image that macOS tints for any menu bar. Right-click the icon ▸ **Customize Menu Bar…** to get
