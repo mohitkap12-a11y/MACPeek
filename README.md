@@ -9,7 +9,7 @@ inspecting and understanding the things macOS makes unnecessarily difficult to s
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/mohitkap12-a11y)
 
 <p align="center">
-  <img src="docs/demo.gif" alt="MacPeek menu-bar launcher: CPUPeek, MemoryPeek, GPUPeek, 24-hour history, Manage utilities and Settings" width="406">
+  <img src="docs/demo.gif" alt="MacPeek menu-bar launcher: CPUPeek, MemoryPeek, GPUPeek, 24-hour history, Alerts and Manage utilities" width="406">
 </p>
 
 ## Screenshots
