@@ -244,3 +244,12 @@ Remote plan as of November 2026 and may change. Details: [docs/remote.md](docs/r
 
 ## Contributing / License
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Licensed under the [MIT License](LICENSE).
+
+<p align="center">
+  <a href="https://www.trymacapps.com" target="_blank" rel="noopener">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.trymacapps.com/badge-dark.png">
+      <img src="https://www.trymacapps.com/badge.png" alt="Featured on TryMacApps" width="174" height="58">
+    </picture>
+  </a>
+</p>
