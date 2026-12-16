@@ -239,43 +239,4 @@ private struct RemoteIntroPicture: View {
         }
     }
 }
-
-/// The launcher's row at the bottom of MacPeek: what MacPeek Remote is, in one line. It opens the introduction.
-struct RemoteIntroRow: View {
-    @EnvironmentObject private var intro: RemoteIntroController
-
-    var body: some View {
-        Button { intro.show() } label: {
-            HStack(spacing: 10) {
-                IconTile(symbol: "display.2")
-                VStack(alignment: .leading, spacing: 1) {
-                    HStack(spacing: 6) {
-                        Text("MacPeek Remote").font(.system(size: 13, weight: .medium))
-                        Text("NEW")
-                            .font(.system(size: 9, weight: .bold))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1.5)
-                            .foregroundStyle(PeekTheme.pillText)
-                            .background(PeekTheme.pillBackground, in: Capsule())
-                    }
-                    Text("All your Macs, live in one window").font(.caption).foregroundStyle(PeekTheme.muted).lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PeekRowButtonStyle())
-        .overlay(alignment: .top) { Rectangle().fill(PeekTheme.border).frame(height: 1) }
-        .help("See what MacPeek Remote is")
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("MacPeek Remote, new: all your Macs, live in one window")
-        .accessibilityAddTraits(.isButton)
-    }
-}
 #endif
