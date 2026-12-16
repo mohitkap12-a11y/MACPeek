@@ -45,7 +45,7 @@ enum AppTheme: String, CaseIterable, Identifiable, Codable {
     /// The transparency a theme starts with, 0 (solid) to 1 (clear).
     var defaultTransparency: Double {
         switch self {
-        case .liquidGlass: return 0.6
+        case .liquidGlass: return 0.25
         case .aurora: return 0.45
         case .bento, .graphite: return 0
         }
