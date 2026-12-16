@@ -3,6 +3,9 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+### Changed
+- The MacPeek Remote row is gone from the bottom of the launcher. The introduction to Remote is still in
+  Settings ▸ Remote Management.
 
 ## [2.4.0] - 2026-12-14
 ### Fixed
