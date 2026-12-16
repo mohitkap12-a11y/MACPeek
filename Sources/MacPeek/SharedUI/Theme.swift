@@ -46,7 +46,7 @@ enum AppTheme: String, CaseIterable, Identifiable, Codable {
     var defaultTransparency: Double {
         switch self {
         case .liquidGlass: return 0.25
-        case .aurora: return 0.45
+        case .aurora: return 0.25
         case .bento, .graphite: return 0
         }
     }
