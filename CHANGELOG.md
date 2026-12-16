@@ -6,7 +6,6 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 ### Changed
 - Liquid Glass now starts at 25% transparency instead of 60%. A transparency already set in Settings ▸ Appearance
   is kept.
-### Changed
 - The MacPeek Remote row is gone from the bottom of the launcher. The introduction to Remote is still in
   Settings ▸ Remote Management.
 
