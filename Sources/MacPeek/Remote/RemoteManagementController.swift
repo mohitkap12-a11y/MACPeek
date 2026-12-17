@@ -33,6 +33,8 @@ final class RemoteManagementController: ObservableObject {
     private var listener: BonjourListener?
     private var relay: RelayClient?
     private var network: NetworkWatcher?
+    /// Tells the relay before the Mac sleeps, for MacPeek Remote's offline watch.
+    private var sleepWatcher: SystemSleepWatcher?
     private var handler: RequestHandler?
     private var identity: DeviceIdentity?
     private var joinFlow: AccountJoinFlow?
@@ -223,6 +225,8 @@ final class RemoteManagementController: ObservableObject {
         listener = nil
         network?.stop()
         network = nil
+        sleepWatcher?.stop()
+        sleepWatcher = nil
         stopRelay()
         cancelJoin()
         let settings = settings
@@ -242,6 +246,13 @@ final class RemoteManagementController: ObservableObject {
         }
         self.network = network
         network.start()
+        let sleepWatcher = SystemSleepWatcher { [weak self] in
+            let controller = self
+            let relay = await MainActor.run { controller?.relay }
+            await relay?.willSleep()
+        }
+        self.sleepWatcher = sleepWatcher
+        sleepWatcher.start()
     }
 
     private func networkChanged() {

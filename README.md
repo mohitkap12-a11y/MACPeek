@@ -192,8 +192,8 @@ advertise itself and connects nowhere. To manage this Mac from MacPeek Remote, t
 account…**: sign in to your MacPeek Remote account in the browser, then approve the Mac in MacPeek Remote on your main
 Mac. Only devices of that account can then connect, over end-to-end encrypted connections checked against the account
 key the Mac pinned, on the local network or, with **Allow from anywhere** (turned on when the Mac joins, and said so),
-from any network through MacPeek's relay, which sees only which Mac and which of your devices connect, addresses, times
-and amounts of data. Actions (freeing a port, quitting a process) need a separate **Allow actions** switch, use the same
+from any network through MacPeek's relay, which sees only which Mac and which of your devices connect, addresses, times,
+amounts of data, and (so an offline watch can ignore it) that the Mac is about to sleep. Actions (freeing a port, quitting a process) need a separate **Allow actions** switch, use the same
 safety checks as on the Mac, and are recorded in an activity log you can read in Settings. A menu-bar dot shows whenever
 Remote management is on. The protocol is described in [docs/remote.md](docs/remote.md).
 
@@ -237,6 +237,9 @@ Every account starts on **Free**: no card and no end date.
 | Reach | Local network | Local network | Local network and from anywhere (relay) |
 | History in the console | Last 24 hours | 30 days | 30 days |
 | Alerts | In the app | In the app and notifications | In the app and notifications |
+| Alert destinations (email, Slack, Discord, webhook) | | 5 | 20 |
+| Trend alerts (disk filling, memory creep, CPU above normal) | | ✓ | ✓ |
+| Offline watch (alerts while every console is closed) | | | ✓ |
 | SSH and port tunnels | | Local network | Local network and through the relay |
 
 MacPeek itself stays free, open source and account-free; only the Remote console has plans. Prices are those in the

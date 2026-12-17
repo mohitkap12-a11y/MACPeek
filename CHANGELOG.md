@@ -3,6 +3,12 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+### Added
+- **Sleep notice for MacPeek Remote's offline watch.** With **Allow from anywhere** on, MacPeek and `macpeek-agent`
+  tell the relay just before the Mac sleeps (`{"type":"sleep"}`), so an offline watch in MacPeek Remote (Ultra) stays
+  quiet while a Mac is only asleep, unless the watch includes sleep. macOS is held for at most a second while it is
+  sent. Older relays ignore it. `RelayClient.willSleep()`, `RelaySession.sendSleep()` and `SystemSleepWatcher` in
+  `RemoteAgent`.
 
 ## [2.5.0] - 2026-12-16
 ### Changed

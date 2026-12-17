@@ -22,6 +22,8 @@ final class Daemon: @unchecked Sendable {
     private var listener: BonjourListener?
     private var relay: RelayClient?
     private var network: NetworkWatcher?
+    /// Tells the relay before the Mac sleeps, for MacPeek Remote's offline watch.
+    private var sleepWatcher: SystemSleepWatcher?
     private var vitals: HeadlessVitals?
     private var listenerStatus: BonjourListener.Status = .stopped
     /// Whether `listener` was started (`updateListener`).
@@ -107,6 +109,12 @@ final class Daemon: @unchecked Sendable {
         }
         self.network = network
         network.start()
+        let sleepWatcher = SystemSleepWatcher { [weak self] in
+            let relay: RelayClient? = self?.queue.sync { self?.relay }
+            await relay?.willSleep()
+        }
+        self.sleepWatcher = sleepWatcher
+        sleepWatcher.start()
 
         queue.async { self.changed() }
         every(15) { [weak self] in self?.writeStatus() }
@@ -212,6 +220,7 @@ final class Daemon: @unchecked Sendable {
         log("stopping")
         listener?.stop()
         network?.stop()
+        sleepWatcher?.stop()
         let relay = relay, state = state, vitals = vitals
         Task {
             await relay?.stop()
