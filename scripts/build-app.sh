@@ -36,8 +36,15 @@ BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
 BIN="$BIN_DIR/MacPeek"
 
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks" "$APP/Contents/Library/LaunchDaemons"
 cp "$BIN" "$APP/Contents/MacOS/MacPeek"
+# The admin-installs helper (docs/admin-installs.md): bundled, but registered with launchd only when the person turns on
+# Settings ▸ Remote Management ▸ Allow admin installs and an administrator approves it. Off by default.
+HELPER="$BIN_DIR/macpeek-admin-helper"
+[[ -x "$HELPER" ]] || { echo "error: macpeek-admin-helper was not built ($HELPER)" >&2; exit 1; }
+cp "$HELPER" "$APP/Contents/MacOS/macpeek-admin-helper"
+cp Resources/LaunchDaemons/app.macpeek.MacPeek.admin.plist "$APP/Contents/Library/LaunchDaemons/"
+plutil -lint "$APP/Contents/Library/LaunchDaemons/app.macpeek.MacPeek.admin.plist" >/dev/null
 
 # Sparkle (in-app updates) is a dynamic framework: bundle it and let the executable find it in Contents/Frameworks.
 SPARKLE_FW="$(find "$BIN_DIR" .build/artifacts -type d -name Sparkle.framework -not -path '*ios*' -not -path '*maccatalyst*' 2>/dev/null | head -1 || true)"
@@ -90,6 +97,9 @@ if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   codesign --force --timestamp --options runtime --sign "$SIGN_IDENTITY" "$AUTOUPDATE"
   codesign --force --timestamp --options runtime --sign "$SIGN_IDENTITY" "$UPDATER_APP"
   codesign --force --timestamp --options runtime --sign "$SIGN_IDENTITY" "$FW"
+  # The helper checks that whoever connects is MacPeek signed by this same team, so both carry the same identity.
+  codesign --force --timestamp --options runtime --identifier app.macpeek.MacPeek.admin-helper \
+    --sign "$SIGN_IDENTITY" "$APP/Contents/MacOS/macpeek-admin-helper"
   codesign --force --timestamp --options runtime \
     --entitlements Resources/MacPeek.entitlements \
     --sign "$SIGN_IDENTITY" "$APP"

@@ -26,11 +26,15 @@ public struct AdminExecutor: Sendable {
     public var closeSudoWindow: @Sendable () -> Void
     public var runStep: @Sendable (AdminStep, _ isCancelled: @escaping @Sendable () -> Bool) -> StepOutcome
     public var log: @Sendable (String) -> Void
+    /// What a request is told while admin installs are off: how to turn them on, which differs between the agent and
+    /// MacPeek.app.
+    public var turnedOffMessage: String
 
     public init(policy: @escaping @Sendable () -> AdminPolicy?, tools: @escaping @Sendable () -> AdminTools,
                 openSudoWindow: @escaping @Sendable (String) -> String?, closeSudoWindow: @escaping @Sendable () -> Void,
                 runStep: @escaping @Sendable (AdminStep, @escaping @Sendable () -> Bool) -> StepOutcome,
-                log: @escaping @Sendable (String) -> Void = { _ in }) {
+                log: @escaping @Sendable (String) -> Void = { _ in }, turnedOffMessage: String = AdminExecutor.turnedOff) {
+        self.turnedOffMessage = turnedOffMessage
         self.policy = policy
         self.tools = tools
         self.openSudoWindow = openSudoWindow
@@ -46,7 +50,7 @@ public struct AdminExecutor: Sendable {
         guard request.version == AdminRequest.currentVersion else {
             return .failed("This Mac's admin helper speaks version \(AdminRequest.currentVersion); update macpeek-agent.")
         }
-        guard let policy = policy(), policy.enabled else { return .failed(Self.turnedOff) }
+        guard let policy = policy(), policy.enabled else { return .failed(turnedOffMessage) }
         let plan: AdminPlan
         switch AdminPlanner.plan(request.task, user: policy.user, tools: tools()) {
         case .success(let value): plan = value
@@ -83,18 +87,25 @@ public struct AdminExecutor: Sendable {
 public final class AdminSocketServer: @unchecked Sendable {
     private let path: String
     private let ownerUID: UInt32
+    private let groupID: UInt32
+    private let mode: UInt16
     private let authorize: @Sendable (Int32) -> String?
     private let executor: AdminExecutor
     private var listener: Int32 = -1
 
-    public init(path: String, ownerUID: UInt32, authorize: @escaping @Sendable (Int32) -> String?, executor: AdminExecutor) {
+    /// The socket is `ownerUID`:`groupID` with `mode`: 0600 for the agent's user only; MacPeek.app's helper uses 0660
+    /// with the admin group, and checks each peer.
+    public init(path: String, ownerUID: UInt32, groupID: UInt32 = 0, mode: UInt16 = 0o600,
+                authorize: @escaping @Sendable (Int32) -> String?, executor: AdminExecutor) {
         self.path = path
         self.ownerUID = ownerUID
+        self.groupID = groupID
+        self.mode = mode
         self.authorize = authorize
         self.executor = executor
     }
 
-    /// Creates the socket, readable and writable by `ownerUID` only.
+    /// Creates the socket, readable and writable by its owner (and group, with mode 0660) only.
     public func bind() throws {
         unlink(path)
         let fd = socket(AF_UNIX, AdminSocket.streamType, 0)
@@ -103,8 +114,8 @@ public final class AdminSocketServer: @unchecked Sendable {
             close(fd)
             throw AdminRefusal("bind \(path): \(String(cString: strerror(errno)))")
         }
-        _ = chmod(path, 0o600)
-        if getuid() == 0 { _ = chown(path, ownerUID, 0) }
+        _ = chmod(path, mode_t(mode))
+        if getuid() == 0 { _ = chown(path, ownerUID, groupID) }
         guard listen(fd, 4) == 0 else { close(fd); throw AdminRefusal("listen: \(String(cString: strerror(errno)))") }
         listener = fd
     }
@@ -289,21 +300,31 @@ public enum AdminSocket {
 /// the task on the helper.
 public struct SocketAdminRunner: AdminRunning {
     let socketPath: String
-    let policyFile: URL
+    let available: @Sendable () -> Bool
+    let notRunning: String
 
+    /// The agent's helper: on while its root-only policy file says so.
     public init(socketPath: String, policyFile: URL) {
+        self.init(socketPath: socketPath,
+                  isAvailable: { AdminPolicy.load(from: policyFile)?.enabled == true },
+                  notRunning: "This Mac's admin helper isn't running. Its admin can start it: sudo macpeek-agent set admin-installs on")
+    }
+
+    /// Any helper: `isAvailable` says whether it is switched on; the socket must be there too.
+    public init(socketPath: String, isAvailable: @escaping @Sendable () -> Bool, notRunning: String) {
         self.socketPath = socketPath
-        self.policyFile = policyFile
+        self.available = isAvailable
+        self.notRunning = notRunning
     }
 
     public func isAvailable() async -> Bool {
-        AdminPolicy.load(from: policyFile)?.enabled == true && FileManager.default.fileExists(atPath: socketPath)
+        available() && FileManager.default.fileExists(atPath: socketPath)
     }
 
     public func run(_ task: AdminTask, requestedBy: String, progress: @escaping @Sendable (String) async -> Void) async -> AdminResult {
         let fd = AdminSocket.connect(socketPath)
         guard fd >= 0 else {
-            return .failed("This Mac's admin helper isn't running. Its admin can start it: sudo macpeek-agent set admin-installs on")
+            return .failed(notRunning)
         }
         let connection = Connection(fd: fd)
         defer { connection.close() }

@@ -1,15 +1,22 @@
 # Admin installs
 
 Some installs need administrator rights: macOS updates, Homebrew casks whose `.pkg` installer runs `sudo`, and global
-npm packages when Node's global folder belongs to root (Node from nodejs.org). MacPeek handles them in two places, with
+npm packages when Node's global folder belongs to root (Node from nodejs.org). MacPeek handles them in three places, with
 the same code (`PrivilegedOpsKit`):
 
 | Where | Who approves | How |
 |---|---|---|
 | **MacPeek Remote batches** on a Mac running `macpeek-agent` | the Mac's admin, once: `sudo macpeek-agent set admin-installs on` | a root helper, `macpeek-agent admin-helper` |
+| **MacPeek Remote batches** on a Mac running MacPeek.app | an administrator, once: **Allow admin installs**, then approve MacPeek in System Settings ▸ General ▸ Login Items | MacPeek's bundled root helper, `macpeek-admin-helper` |
 | **UpdatePeek** in MacPeek.app | the person at the Mac, each time | macOS's own password dialog (`do shell script … with administrator privileges`) |
 
-MacPeek.app's Remote Management never runs anything as administrator: nobody is at the Mac to approve it.
+**Why it is needed.** A batch from MacPeek Remote runs while nobody is at the Mac, so nobody can type an administrator
+password. Without a helper, a macOS update, a cask whose installer asks for `sudo`, or a global npm package in a
+root-owned folder fails with "needs administrator rights". The helper runs exactly those few things, and nothing else.
+
+**Off by default, everywhere.** Neither helper exists until a person at the Mac turns it on, and turning it on always
+needs an administrator: `sudo` for the agent, macOS's own approval in System Settings for MacPeek.app. Turning it off
+removes the helper. While it is off, MacPeek Remote shows macOS updates as needing admin installs and does not start them.
 
 ## What can run
 
@@ -52,6 +59,26 @@ Command Line Tools, security data) install as root.
 - **One task at a time.** Closing the connection (cancelling the batch) stops the running command. Each task is in the
   agent's log and, with the console that asked, in the Mac's activity log.
 - `macpeek-agent update` restarts the helper with the new binary. `uninstall` removes it.
+
+## The helper in MacPeek.app (`macpeek-admin-helper`)
+
+MacPeek.app has the same helper as the agent, so a Mac running the app installs everything a Mac running the agent does.
+
+- **Off by default.** Settings ▸ Remote Management ▸ Permissions ▸ **Allow admin installs** (needs **Allow installs**
+  and **Allow actions**). Turning it on registers `Contents/Library/LaunchDaemons/app.macpeek.MacPeek.admin.plist` with
+  `SMAppService`; macOS then lists MacPeek in System Settings ▸ General ▸ Login Items and the helper runs only after an
+  administrator allows it there. Settings shows *Waiting for an administrator* until then, and consoles are told admin
+  installs are allowed only once the helper runs. Turning the switch off unregisters it: launchd stops it and it does
+  not start at boot. Removing MacPeek in Login Items turns the switch off too.
+- **Who may ask.** The socket `/var/run/app.macpeek.MacPeek.admin.sock` is 0660, owned by root and the `admin` group,
+  so only administrators of the Mac can open it. For each connection the helper checks, before reading the request:
+  the peer's user (`getpeereid`) is an administrator; the connecting program (`LOCAL_PEERPID`, `proc_pidpath`) is the
+  `MacPeek` next to the helper in the same app; and its code signature (`LOCAL_PEERTOKEN`) is `app.macpeek.MacPeek`
+  signed by the helper's own developer team. Homebrew runs as that user. A local unsigned build checks the path only.
+- **Same tasks, same rules** as the agent's helper above: the fixed list, tools owned by root or that user, the sudo
+  window around one cask, one task at a time, cancelled when the connection closes. Its log is
+  `/var/log/macpeek-admin-helper.log`; each task is also in Remote Management's activity log with the device that asked.
+- Updating MacPeek updates the helper with it (launchd runs the copy inside the app).
 
 ## UpdatePeek
 

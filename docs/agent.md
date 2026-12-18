@@ -10,6 +10,7 @@ MacPeek Remote reaches a Mac through an **agent**. There are two ways to run it:
 | Runs as | the logged-in user | the admin who installed it (a LaunchDaemon with `UserName`), never root |
 | Identity key | login Keychain | `/Library/Application Support/MacPeek Agent/identity.json` (0600) |
 | Menu bar, Peeks UI | yes | none |
+| Admin installs (off by default) | **Allow admin installs** in Settings, approved by an administrator in System Settings | `sudo macpeek-agent set admin-installs on` |
 | Best for | your own Macs | labs, build farms, shared and headless Macs, scripted rollouts |
 
 Both run the same agent core (`RemoteAgent`), speak the same protocol ([remote.md](remote.md)) and join an account the

@@ -17,10 +17,10 @@ public struct RemoteSettings: Equatable, Codable, Sendable {
     /// "Allow installs": devices of the account (with View and act) may install Homebrew packages, Ollama models and
     /// container images in batches. Off by default and needs `allowActions` too. Never uses an administrator password.
     public var allowInstalls: Bool
-    /// "Admin installs" (`macpeek-agent` only): batches may also install macOS updates, and casks and global npm packages
-    /// that need administrator rights, through the agent's root helper. Off by default, needs `allowInstalls` and
-    /// `allowActions` too, and set only at the Mac with `sudo macpeek-agent set admin-installs on`. MacPeek.app never
-    /// turns it on.
+    /// "Admin installs": batches may also install macOS updates, and casks and global npm packages that need
+    /// administrator rights, through a root helper: the agent's (`sudo macpeek-agent set admin-installs on`) or MacPeek.app's
+    /// bundled one (Settings ▸ Remote Management ▸ Allow admin installs, approved by an administrator in System Settings).
+    /// Off by default and needs `allowInstalls` and `allowActions` too.
     public var allowAdminInstalls: Bool
 
     public init(isEnabled: Bool = false, allowActions: Bool = false, allowFromAnywhere: Bool = false, tunnels: TunnelPolicy = .off,

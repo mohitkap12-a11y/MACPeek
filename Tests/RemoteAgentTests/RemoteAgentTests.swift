@@ -401,10 +401,10 @@ final class AgentSessionTests: XCTestCase {
         let capabilities = try unwrapped(try await offDevice.send(.request(.capabilities))).body(Capabilities.self)
         XCTAssertEqual(capabilities.installsAllowed, true)
         XCTAssertEqual(capabilities.adminInstallsAllowed, false)
-        XCTAssertNil(capabilities.services?.allowAdminInstalls, "MacPeek.app has no admin installs switch")
+        XCTAssertEqual(capabilities.services?.allowAdminInstalls, false, "MacPeek.app has its own switch, off by default")
         let refused = try unwrapped(try await offDevice.send(start)).body(RemoteError.self)
         XCTAssertEqual(refused.code, .actionsDisabled)
-        XCTAssertEqual(refused.message, "macOS updates install only on Macs running macpeek-agent with admin installs on.")
+        XCTAssertEqual(refused.message, "Admin installs are turned off on this Mac. Turn them on in MacPeek ▸ Settings ▸ Remote Management ▸ Allow admin installs.")
         // A plan with no admin-only item is not affected.
         let plain = try Envelope.request(.batchStart, body: BatchPlan(id: "batch-3", name: "Casks", items: [BatchItem(kind: .brewCask, name: "iterm2")]))
         let plainStatus = try unwrapped(try await offDevice.send(plain)).body(BatchStatus.self)

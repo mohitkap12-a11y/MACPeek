@@ -270,7 +270,7 @@ public struct RequestHandler: Sendable {
         return MacServices(host: host, allowActions: settings.allowActions, allowInstalls: settings.allowInstalls,
                            allowFromAnywhere: settings.allowFromAnywhere, tunnels: settings.tunnels,
                            remoteLogin: readers.remoteLogin(), history: extras?.history, alerts: extras?.alerts,
-                           allowAdminInstalls: host == MacServices.agent ? settings.allowAdminInstalls : nil)
+                           allowAdminInstalls: settings.allowAdminInstalls)
     }
 
     private func read(_ request: Envelope, console: PairedConsole, settings: RemoteSettings) async throws -> Envelope {
@@ -481,13 +481,13 @@ public struct RequestHandler: Sendable {
         settings.allowInstalls ? nil : RemoteError(.actionsDisabled, "Installs are turned off on this Mac.")
     }
 
-    /// macOS updates always need administrator rights: only with "Admin installs" on (`macpeek-agent` only). Casks and
-    /// npm packages that turn out to need them are refused item by item, by the helper.
+    /// macOS updates always need administrator rights: only with admin installs on (`macpeek-agent`, or MacPeek.app's
+    /// helper). Casks and npm packages that turn out to need them are refused item by item, by the helper.
     private func adminRefusal(_ plan: BatchPlan, _ settings: RemoteSettings) -> RemoteError? {
         guard plan.needsAdministrator, !settings.allowAdminInstalls else { return nil }
         return RemoteError(.actionsDisabled, host == MacServices.agent
             ? "Admin installs are turned off on this Mac. Its admin can turn them on: sudo macpeek-agent set admin-installs on"
-            : "macOS updates install only on Macs running macpeek-agent with admin installs on.")
+            : "Admin installs are turned off on this Mac. Turn them on in MacPeek ▸ Settings ▸ Remote Management ▸ Allow admin installs.")
     }
 
     static func outcome(_ result: ContainerActionResult) -> String {

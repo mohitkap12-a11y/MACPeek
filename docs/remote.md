@@ -169,9 +169,10 @@ network. Tunnels on the local network are part of MacPeek Remote Pro; through th
 ## Batches
 
 **Allow installs** (Settings ▸ Remote Management ▸ Permissions) lets devices of the account with View and act install
-software on the Mac in batches. It is off by default and needs **Allow actions** too. Version 1 installs only what needs
-no administrator password, and runs every tool as the person MacPeek runs as: never `sudo`, never a shell, input closed so
-nothing can wait for a password.
+software on the Mac in batches. It is off by default and needs **Allow actions** too. Every tool runs as the person MacPeek
+runs as: never `sudo`, never a shell, input closed so nothing can wait for a password. What needs administrator rights
+(macOS updates, some casks and npm packages) runs only with **Allow admin installs**, also off by default, through
+MacPeek's bundled helper after an administrator approves it ([admin-installs.md](admin-installs.md)).
 
 | Item | What the Mac runs |
 |---|---|
