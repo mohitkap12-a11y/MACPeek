@@ -97,6 +97,8 @@ public actor RelaySession {
     /// When the relay last sent anything (a pong at least every ping interval): a socket quiet for longer is dead, as
     /// after Wi-Fi went off and on, when the old TCP connection neither works nor fails.
     private var lastHeard = Date()
+    /// Whether the relay said "ready": only then may the Mac send control messages of its own.
+    private var isReady = false
 
     public init(socket: RelaySocket, state: AgentState, handler: RequestHandler, identity: DeviceIdentity,
                 onReady: (@Sendable () -> Void)? = nil) {
@@ -114,6 +116,7 @@ public actor RelaySession {
         defer { socket.close() }
         do {
             try await authenticate()
+            isReady = true
             onReady?()
             while let message = try await socket.receive() {
                 lastHeard = Date()
@@ -222,6 +225,13 @@ public actor RelaySession {
 
     /// Keeps NAT and proxies from dropping a quiet connection; the relay answers without waking up. Throws when the
     /// relay has been silent for `silence` seconds, so a dead socket is replaced instead of waited on forever.
+    /// Tells the relay the Mac is about to sleep (MacPeek 2.6). The relay keeps an offline watch that ignores sleep quiet
+    /// until the Mac is back; older relays ignore the message.
+    public func sendSleep() async {
+        guard isReady else { return }
+        try? await socket.send(.text(RelayControl.encode(["type": "sleep"])))
+    }
+
     func ping(silence: TimeInterval) async throws {
         if Date().timeIntervalSince(lastHeard) > silence { throw RelayEnd.disconnected }
         try await socket.send(.text("ping"))
@@ -279,6 +289,7 @@ public actor RelayClient {
     /// Whether the current attempt got as far as the relay's "ready".
     private var wasReady = false
     private var socket: RelaySocket?
+    private var session: RelaySession?
 
     public init(state: AgentState, handler: RequestHandler, identity: DeviceIdentity, baseURL: URL = RelayClient.defaultBaseURL,
                 makeSocket: @escaping RelaySocketFactory, onStatus: @escaping @Sendable (Status) -> Void) {
@@ -307,7 +318,13 @@ public actor RelayClient {
         // Closing the socket ends a session waiting for the next message at once.
         socket?.close()
         socket = nil
+        session = nil
         onStatus(.off)
+    }
+
+    /// The Mac is about to sleep: say so on the live connection, if there is one (`SystemSleepWatcher`).
+    public func willSleep() async {
+        await session?.sendSleep()
     }
 
     /// Connects again at once, for example after the network came back or the Mac joined an account.
@@ -337,6 +354,7 @@ public actor RelayClient {
                                                guard let client = self else { return }
                                                Task { await client.ready(generation) }
                                            })
+                self.session = session
                 try await withThrowingTaskGroup(of: Void.self) { group in
                     group.addTask { try await session.run() }
                     group.addTask {

@@ -761,6 +761,31 @@ final class RelayTests: XCTestCase {
         }
     }
 
+    func testTellsTheRelayBeforeSleepingOnlyOnceReady() async throws {
+        let harness = Harness()
+        let socket = FakeRelaySocket()
+        let session = RelaySession(socket: socket, state: harness.state, handler: harness.handler, identity: harness.macIdentity)
+        // Before the relay said "ready", nothing is sent.
+        await session.sendSleep()
+        let early = await socket.pipe.sent.contains { control($0)?["type"] as? String == "sleep" }
+        XCTAssertFalse(early)
+
+        let run = Task { try await session.run() }
+        await socket.push(control: ["type": "challenge", "nonce": "bm9uY2U="])
+        _ = try await socket.sent { message in control(message).flatMap { $0["type"] as? String == "auth" ? true : nil } }
+        await socket.push(control: ["type": "ready"])
+        // Ready once the session has seen it.
+        for _ in 0..<100 {
+            await session.sendSleep()
+            if await socket.pipe.sent.contains(where: { control($0)?["type"] as? String == "sleep" }) { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let sleep = try await socket.sent { message in control(message).flatMap { $0["type"] as? String == "sleep" ? true : nil } }
+        XCTAssertTrue(sleep)
+        socket.close()
+        _ = try? await run.value
+    }
+
     func testStopsWhenTheMacIsNotInAnAccount() async throws {
         let harness = Harness()
         let socket = FakeRelaySocket()

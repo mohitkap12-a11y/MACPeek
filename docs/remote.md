@@ -225,8 +225,14 @@ that account, with a trial or subscription in force. The code is `Sources/Remote
 - **Streams.** Each console that connects through the relay becomes a numbered stream on that socket and gets its own
   connection in the agent, exactly like a TCP connection on the local network: the same frames, the same handshake
   against the pinned workspace key, the same check of every request, the same **Allow actions** switch.
+- **Sleep notice.** Just before the Mac sleeps, it sends `{"type":"sleep"}` on its relay socket (MacPeek 2.6, both
+  MacPeek.app and `macpeek-agent`, through IOKit's system power notifications; macOS is held for at most a second).
+  MacPeek Remote's **offline watch** (Ultra) uses it to stay quiet while a Mac sleeps, unless the watch includes sleep.
+  Older relays ignore the message, and nothing else about the Mac is sent.
 - **What the relay sees.** Which Mac and which device connect, IP addresses, times and byte counts. It keeps whether
-  the Mac is connected and when it last was, nothing else.
+  the Mac is connected, when it last was, and whether it said it was going to sleep, nothing else. For a Mac with an
+  offline watch, the service also keeps the watch's minutes, the name the account chose to show in its alerts, and
+  where to send them; it notices a Mac is gone when its socket closes or its pings stop for over a minute.
 - **Off.** Turning the switch off, turning Remote management off or leaving the account closes the relay connection
   and every console stream on it at once. Removing the Mac from the account on the service side closes it too.
 - **Logged.** Turning the switch on or off is recorded in the activity log.
