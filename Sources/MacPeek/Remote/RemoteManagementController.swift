@@ -110,7 +110,7 @@ final class RemoteManagementController: ObservableObject {
                 try AdminInstallsHelper.turnOn()
             } catch {
                 adminHelperStatus = AdminInstallsHelper.status
-                self.error = "macOS did not register MacPeek's admin helper: \(error.localizedDescription)"
+                self.error = "macOS did not register MacPeek's admin helper: \(error.localizedDescription) Check that MacPeek is in Applications, then try again; System Settings ▸ General ▸ Login Items shows whether MacPeek may run in the background."
                 return
             }
         } else {

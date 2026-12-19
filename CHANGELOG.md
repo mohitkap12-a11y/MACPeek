@@ -17,6 +17,11 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
   sent. Older relays ignore it. `RelayClient.willSleep()`, `RelaySession.sendSleep()` and `SystemSleepWatcher` in
   `RemoteAgent`.
 
+### Fixed
+- **Allow admin installs** no longer says "macOS did not register MacPeek's admin helper: Operation not permitted" the
+  first time. macOS answers that way when the helper is registered but still waits for an administrator's approval;
+  MacPeek now opens System Settings ▸ General ▸ Login Items and shows *Waiting for an administrator*.
+
 ## [2.5.0] - 2026-12-16
 ### Changed
 - Liquid Glass and Aurora now start at 25% transparency (they were 60% and 45%). Bento and Graphite stay solid. A
