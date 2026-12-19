@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- MacPeek's admin-installs helper (docs/admin-installs.md). Registered with SMAppService only when the person
+         turns on Settings ▸ Remote Management ▸ Allow admin installs, and runs only after an administrator approves it
+         in System Settings ▸ General ▸ Login Items. Off by default. -->
+    <key>Label</key><string>app.macpeek.MacPeek.admin</string>
+    <key>BundleProgram</key><string>Contents/MacOS/macpeek-admin-helper</string>
+    <key>AssociatedBundleIdentifiers</key>
+    <array><string>app.macpeek.MacPeek</string></array>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><true/>
+    <key>ProcessType</key><string>Background</string>
+    <key>StandardOutPath</key><string>/var/log/macpeek-admin-helper.log</string>
+    <key>StandardErrorPath</key><string>/var/log/macpeek-admin-helper.log</string>
+</dict>
+</plist>

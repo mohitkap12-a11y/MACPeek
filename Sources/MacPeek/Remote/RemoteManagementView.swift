@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import AppKit
 import RemoteAgent
 import RemoteCrypto
 import RemoteProtocol
@@ -28,8 +29,9 @@ struct RemoteManagementView: View {
                         .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
                     Toggle("Allow installs", isOn: Binding(get: { remote.allowInstalls }, set: remote.setAllowInstalls))
                         .disabled(!remote.allowActions && !remote.allowInstalls)
-                    Text("Lets your account's devices install Homebrew packages, Ollama models and container images on this Mac in batches. Installs run as you and never use an administrator password. Needs \"Allow actions\". Every install is recorded below.")
+                    Text("Lets your account's devices install Homebrew packages, Ollama models and container images on this Mac in batches. Installs run as you. Needs \"Allow actions\". Every install is recorded below.")
                         .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
+                    AdminInstallsRows()
                 }
                 if let membership = snapshot.membership {
                     accountSection(membership, snapshot: snapshot)
@@ -241,6 +243,46 @@ private struct TunnelsSection: View {
         portsProblem = nil
         remote.setTunnels(TunnelPolicy(mode: .sshAndPorts, ports: ports))
         portsText = TunnelPolicy(mode: .sshAndPorts, ports: ports).ports.map(String.init).joined(separator: ", ")
+    }
+}
+/// "Allow admin installs": off by default. Why it exists, what it may do, and where macOS asks for approval.
+private struct AdminInstallsRows: View {
+    @EnvironmentObject private var remote: RemoteManagementController
+
+    var body: some View {
+        Toggle("Allow admin installs", isOn: Binding(get: { remote.allowAdminInstalls }, set: remote.setAllowAdminInstalls))
+            .disabled(!remote.allowAdminInstalls && !(remote.allowActions && remote.allowInstalls))
+        Text("Some installs need administrator rights: macOS updates, Homebrew casks whose installer asks for a password, and global npm packages when Node's folder belongs to the system. Nobody is at the Mac to type that password during a batch, so these fail unless this is on. When on, a small MacPeek helper runs them as administrator, and only them: a fixed list of commands, for MacPeek signed by its developer and run by an administrator of this Mac. Off by default; turning it on needs an administrator's approval in System Settings. Turn it off to remove the helper. Needs \"Allow installs\".")
+            .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
+            .fixedSize(horizontal: false, vertical: true)
+        if remote.allowAdminInstalls {
+            switch remote.adminHelperStatus {
+            case .on:
+                Label("Helper approved and running", systemImage: "checkmark.shield")
+                    .font(.caption).foregroundStyle(.green)
+            case .needsApproval:
+                HStack {
+                    Label("Waiting for an administrator to allow \"MacPeek\" in System Settings ▸ General ▸ Login Items", systemImage: "hourglass")
+                        .font(.caption).foregroundStyle(PeekTheme.warningText)
+                    Spacer()
+                    Button("Open Login Items") { AdminInstallsHelper.openApproval() }.controlSize(.small)
+                }
+            case .unavailable(let message):
+                Label(message, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(PeekTheme.warningText)
+            case .off:
+                EmptyView()
+            }
+        }
+        Color.clear.frame(height: 0)
+            .onAppear { remote.refreshAdminHelper() }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in remote.refreshAdminHelper() }
+            // While macOS waits for approval, look again every few seconds so the row turns green on its own.
+            .task(id: remote.adminHelperStatus == .needsApproval) {
+                while remote.adminHelperStatus == .needsApproval, !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    remote.refreshAdminHelper()
+                }
+            }
     }
 }
 #endif

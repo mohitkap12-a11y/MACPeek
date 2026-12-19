@@ -19,6 +19,11 @@ final class RemoteManagementController: ObservableObject {
     @Published private(set) var allowFromAnywhere: Bool
     /// "Allow installs": batches of Homebrew packages, Ollama models and container images from the account's devices.
     @Published private(set) var allowInstalls: Bool
+    /// "Allow admin installs": batches may also install macOS updates, and casks and npm packages that need administrator
+    /// rights, through MacPeek's bundled helper (`AdminInstallsHelper`). Off by default; turning it on needs an
+    /// administrator's approval in System Settings, and it works only with "Allow installs" and "Allow actions" on.
+    @Published private(set) var allowAdminInstalls: Bool
+    @Published private(set) var adminHelperStatus: AdminInstallsHelper.Status = .off
     /// "Allow tunnels" (MacPeek Remote Pro and Ultra): off until the person turns it on, then SSH only until they choose more.
     @Published private(set) var tunnels: TunnelPolicy
     @Published private(set) var relayStatus: RelayClient.Status = .off
@@ -50,6 +55,8 @@ final class RemoteManagementController: ObservableObject {
         allowActions = defaults.bool(forKey: "remote.allowActions")
         allowFromAnywhere = defaults.bool(forKey: "remote.allowFromAnywhere")
         allowInstalls = defaults.bool(forKey: "remote.allowInstalls")
+        allowAdminInstalls = defaults.bool(forKey: AdminInstallsHelper.defaultsKey)
+        adminHelperStatus = AdminInstallsHelper.status
         tunnels = defaults.data(forKey: "remote.tunnels").flatMap { try? JSONDecoder().decode(TunnelPolicy.self, from: $0) } ?? .off
         if isEnabled { start() }
     }
@@ -68,7 +75,9 @@ final class RemoteManagementController: ObservableObject {
 
     var settings: RemoteSettings {
         RemoteSettings(isEnabled: isEnabled, allowActions: allowActions, allowFromAnywhere: allowFromAnywhere, tunnels: tunnels,
-                       allowInstalls: allowInstalls)
+                       allowInstalls: allowInstalls,
+                       // Told to consoles only once the helper is approved and running: before that nothing could run.
+                       allowAdminInstalls: allowAdminInstalls && adminHelperStatus == .on)
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -89,6 +98,39 @@ final class RemoteManagementController: ObservableObject {
         guard allow != allowInstalls else { return }
         allowInstalls = allow
         defaults.set(allow, forKey: "remote.allowInstalls")
+        let settings = settings
+        Task { await state?.update(settings) }
+    }
+
+    /// Turns admin installs on (registers the helper; macOS asks an administrator to approve it) or off (unregisters it).
+    func setAllowAdminInstalls(_ allow: Bool) {
+        guard allow != allowAdminInstalls else { return }
+        if allow {
+            do {
+                try AdminInstallsHelper.turnOn()
+            } catch {
+                adminHelperStatus = AdminInstallsHelper.status
+                self.error = "macOS did not register MacPeek's admin helper: \(error.localizedDescription)"
+                return
+            }
+        } else {
+            Task { await AdminInstallsHelper.turnOff(); self.refreshAdminHelper() }
+        }
+        allowAdminInstalls = allow
+        defaults.set(allow, forKey: AdminInstallsHelper.defaultsKey)
+        error = nil
+        refreshAdminHelper()
+    }
+
+    /// Reads the helper's state again (after the person approves it in System Settings, for one) and tells consoles.
+    func refreshAdminHelper() {
+        let status = AdminInstallsHelper.status
+        // The person removed the helper in System Settings: the switch follows.
+        if allowAdminInstalls, status == .off {
+            allowAdminInstalls = false
+            defaults.set(false, forKey: AdminInstallsHelper.defaultsKey)
+        }
+        adminHelperStatus = status
         let settings = settings
         Task { await state?.update(settings) }
     }
@@ -173,7 +215,8 @@ final class RemoteManagementController: ObservableObject {
             let state = try self.state ?? makeState()
             self.state = state
             let settings = settings
-            let handler = self.handler ?? RequestHandler(readers: makeReaders(), actions: .system(), agentVersion: Self.appVersion)
+            let handler = self.handler ?? RequestHandler(readers: makeReaders(), actions: .system(), agentVersion: Self.appVersion,
+                                                         batches: AdminInstallsHelper.batchRunner())
             self.handler = handler
             let listener = BonjourListener(state: state, handler: handler, name: Self.deviceName) { [weak self] status in
                 let controller = self

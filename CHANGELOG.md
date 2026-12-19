@@ -4,6 +4,13 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 ### Added
+- **Admin installs in MacPeek.app**, like `macpeek-agent`. MacPeek Remote batches can now install macOS updates, and
+  Homebrew casks and global npm packages that need administrator rights, on a Mac running MacPeek. Nobody is at the Mac
+  to type a password during a batch, so these used to fail. **Off by default**: Settings ▸ Remote Management ▸ Allow
+  admin installs (needs Allow installs) registers a small helper bundled in MacPeek, which runs only after an
+  administrator approves it in System Settings ▸ General ▸ Login Items. It runs a fixed list of commands, only for
+  MacPeek signed by its developer and run by an administrator. Turning it off removes the helper. See
+  [docs/admin-installs.md](docs/admin-installs.md).
 - **Sleep notice for MacPeek Remote's offline watch.** With **Allow from anywhere** on, MacPeek and `macpeek-agent`
   tell the relay just before the Mac sleeps (`{"type":"sleep"}`), so an offline watch in MacPeek Remote (Ultra) stays
   quiet while a Mac is only asleep, unless the watch includes sleep. macOS is held for at most a second while it is

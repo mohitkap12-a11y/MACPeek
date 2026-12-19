@@ -27,8 +27,12 @@ credit reporters who want it once a fix ships (responsible disclosure).
   127.0.0.1 (never other hosts); open tunnels are listed with Close in Settings and the menu-bar menu, and logged. The
   Mac's private key is in the Keychain (this device only). The menu-bar icon carries a dot while it is
   on. Protocol and threat model: [docs/remote.md](docs/remote.md).
-- **No privilege elevation.** MacPeek runs as your user and sends signals only to processes your
-  user may signal. It never prompts for, stores or requests administrator rights. When npm is refused permission to
+- **No privilege elevation unless you turn it on.** MacPeek runs as your user and sends signals only to processes your
+  user may signal. It never stores an administrator password. The one exception is **Allow admin installs** (Remote
+  management, off by default): it registers MacPeek's bundled helper, which macOS runs as root only after an
+  administrator approves it in System Settings ▸ General ▸ Login Items. The helper runs a fixed list of install
+  commands for MacPeek signed by its developer and run by an administrator, and nothing else; turning the switch off
+  removes it ([docs/admin-installs.md](docs/admin-installs.md)). When npm is refused permission to
   update a global package, UpdatePeek only **shows** a `sudo npm install -g <name>@latest` command to copy into
   Terminal; it never runs `sudo`, and the password is typed in Terminal, never into MacPeek.
 - **Installs only on explicit confirmation.** UpdatePeek never installs macOS or Homebrew updates. **Allow installs**

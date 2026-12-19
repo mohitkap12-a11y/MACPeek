@@ -71,6 +71,8 @@ let package = Package(
         .library(name: "AgentServiceKit", targets: ["AgentServiceKit"]),
         // The headless agent for labs and fleets: curl -fsSL https://macpeekapp.com/install.sh | sudo sh
         .executable(name: "macpeek-agent", targets: ["MacPeekAgent"]),
+        // MacPeek.app's root helper for admin installs, bundled in Contents/MacOS and off by default (docs/admin-installs.md).
+        .executable(name: "macpeek-admin-helper", targets: ["MacPeekAdminHelper"]),
     ],
     dependencies: sparkleDependencies + cryptoDependencies,
     targets: [
@@ -126,6 +128,13 @@ let package = Package(
             dependencies: ["AgentServiceKit", "RemoteAgent", "RemoteCrypto", "RemoteProtocol", "PrivilegedOpsKit", "BatchKit"],
             path: "Sources/MacPeekAgent"
         ),
+        // `macpeek-admin-helper`: MacPeek.app's admin-installs helper, registered with SMAppService only when the person
+        // turns admin installs on. It shares AgentServiceKit's helper code with `macpeek-agent admin-helper`.
+        .executableTarget(
+            name: "MacPeekAdminHelper",
+            dependencies: ["AgentServiceKit", "PrivilegedOpsKit"],
+            path: "Sources/MacPeekAdminHelper"
+        ),
         // SwiftUI/AppKit app. macOS only (files are guarded with #if os(macOS)).
         .executableTarget(
             name: "MacPeek",
@@ -133,7 +142,7 @@ let package = Package(
                            "ProcessPeekKit", "DiskPeekKit", "EnvPeekKit", "DNSPeekKit", "NetPeekKit",
                            "SoundPeekKit", "UpdatePeekKit", "MemoryPeekKit", "CPUPeekKit", "ContainerPeekKit", "GPUPeekKit",
                            "ModelPeekKit", "VitalsKit", "SensorsKit", "RemoteAgent", "RemoteCrypto",
-                           "RemoteProtocol", "PrivilegedOpsKit"] + sparkleTargetDependencies,
+                           "RemoteProtocol", "PrivilegedOpsKit", "AgentServiceKit", "BatchKit"] + sparkleTargetDependencies,
             path: "Sources/MacPeek"
         ),
         .testTarget(name: "MacPeekCoreTests", dependencies: ["MacPeekCore"], path: "Tests/MacPeekCoreTests"),
