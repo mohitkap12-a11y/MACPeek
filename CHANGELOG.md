@@ -4,6 +4,19 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 ### Added
+- **CleanPeek: what can I delete safely to free up space?** A new Peek (next to DiskPeek) scans caches and logs,
+  developer files (Xcode, simulators and runtimes, package-manager caches, stale `node_modules`/`.build`/`target`),
+  installers, unused apps and the files apps left behind, iPhone backups and Mail attachments, large and old files and
+  duplicates, and lists Docker and local models with a link to ContainerPeek and ModelPeek. Each item says what it is
+  and why it is safe; safe items are ticked, your own files never are. It shows free space now and after cleaning.
+  Caches and build files are deleted, everything else goes to the Trash, every path is checked again before removal,
+  and every clean is logged. Optional weekly or monthly clean of safe items (off by default). Full Disk Access is
+  optional. `CleanPeekKit`; see [docs/utilities/cleanpeek.md](docs/utilities/cleanpeek.md).
+- **Low-disk alert**: the startup disk is almost full (below 10 GB by default), with how much CleanPeek can remove
+  safely; the alert and its notification open CleanPeek. DiskPeek has a **Free up space…** button.
+- **Remote: `clean.report`, `clean.history` (reads) and `clean.run` (action)**, so MacPeek Remote and Claude can see
+  what can go on a Mac and clean chosen items. `clean.run` needs **Allow actions**, takes item ids from a recent scan
+  and is recorded in the activity log. Older consoles do not receive the new alert kind (`AlertsRequest.generation`).
 - **Version report for MacPeek Remote accounts.** A Mac you added to a MacPeek Remote account now tells the service,
   with its join request and each time it connects to the relay, which version of MacPeek (or `macpeek-agent`) runs,
   the macOS version, the chip family, the update channel and which Remote Management switches are on. General facts

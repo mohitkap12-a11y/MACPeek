@@ -22,12 +22,14 @@ import GPUPeekKit
 import ModelPeekKit
 import SensorsKit
 import VitalsKit
+import CleanPeekKit
 
 @MainActor
 final class AppLifecycle: NSObject, NSApplicationDelegate {
     private var menuBar: MenuBarController?
     private var remote: RemoteManagementController?
     private var remoteIntro: RemoteIntroController?
+    private var cleanTimer: Timer?
     private var monitor: VitalsMonitor?
     private var welcome: WelcomeController?
     private var settingsWindow: SettingsWindowController?
@@ -115,6 +117,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
             FileLockPeekModule(store: fileLockStore),
             ProcessPeekModule(store: processStore),
             DiskPeekModule(store: diskStore),
+            CleanPeekModule(store: CleanStore(), settings: settings),
             EnvPeekModule(store: envStore),
             NetPeekModule(store: netStore),
             DNSPeekModule(store: dnsStore),
@@ -170,6 +173,8 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         menuBar.openSettings = openSettings
         Self.openSettingsAction = openSettings
         monitor.notifier.onShow = { [weak menuBar] in menuBar?.show(.alerts) }
+        monitor.notifier.onOpenUtility = { [weak menuBar] id in menuBar?.show(.utility(id)) }
+        startCleanSchedule(settings: settings)
         monitor.start()
         remoteIntro.start()
         // The first launch opens MacPeek, and says so when macOS hides the icon (a full menu bar, or the notch).
@@ -205,6 +210,20 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
         window.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         windowItem.submenu = window
         NSApp.mainMenu = main
+    }
+
+    /// CleanPeek's scheduled clean: checked hourly, runs when due, and only ever removes safe items that come back.
+    private func startCleanSchedule(settings: AppSettings) {
+        let check: @MainActor () -> Void = { [weak settings] in
+            guard let settings, settings.cleanSchedule.isDue(now: Date()) else { return }
+            settings.cleanSchedule.lastRun = Date()
+            Task {
+                let run = await SharedCleanMonitor.monitor.cleanScheduled()
+                Log.cleanPeek.info("scheduled clean: \(run?.summary ?? "nothing to clean", privacy: .public)")
+            }
+        }
+        cleanTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { _ in Task { @MainActor in check() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120) { check() }
     }
 
     private static var openSettingsAction: ((SettingsPane) -> Void)?

@@ -1,5 +1,7 @@
 #if os(macOS)
 import Foundation
+import CleanPeekKit
+import VitalsKit
 import AgentServiceKit
 import RemoteAgent
 import RemoteCrypto
@@ -293,8 +295,11 @@ final class Daemon: @unchecked Sendable {
 
     private static func vitalsReaders() -> HeadlessVitals.Readers {
         let readers = AgentReaders.system()
-        return HeadlessVitals.Readers(cpu: readers.cpuSnapshot, memory: readers.memory, counters: readers.networkCounters,
-                                      processes: readers.processUsage, sensors: { try? readers.sensors() })
+        var vitals = HeadlessVitals.Readers(cpu: readers.cpuSnapshot, memory: readers.memory, counters: readers.networkCounters,
+                                            processes: readers.processUsage, sensors: { try? readers.sensors() })
+        let disk = StartupDiskReading()
+        vitals.disk = { disk.read().map { DiskObservation(name: $0.name, availableBytes: $0.availableBytes, reclaimableBytes: $0.reclaimableBytes) } }
+        return vitals
     }
 }
 #endif

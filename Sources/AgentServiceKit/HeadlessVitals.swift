@@ -16,6 +16,8 @@ public actor HeadlessVitals {
         public var counters: @Sendable () throws -> [InterfaceCounters]
         public var processes: @Sendable () throws -> ProcessUsageSnapshot
         public var sensors: @Sendable () -> SensorSnapshot?
+        /// The startup disk, for the low-space alert. Nil: not read on this tick.
+        public var disk: @Sendable () -> DiskObservation? = { nil }
 
         public init(cpu: @escaping @Sendable () throws -> CPUSnapshot, memory: @escaping @Sendable () throws -> MemoryStats,
                     counters: @escaping @Sendable () throws -> [InterfaceCounters],
@@ -146,7 +148,7 @@ public actor HeadlessVitals {
         }
         let observation = AlertObservation(time: now, processes: observed, pressure: sample.pressure, swapUsedBytes: sample.swapUsedBytes,
                                            networkBytesPerSecond: sample.networkIn.map { $0 + (sample.networkOut ?? 0) },
-                                           thermal: sample.thermal)
+                                           thermal: sample.thermal, disk: readers.disk())
         let events = engine.evaluate(observation, settings: settings)
         guard !events.isEmpty else { return }
         alerts = Array((events.reversed() + alerts).prefix(Self.alertLimit))

@@ -1,0 +1,238 @@
+import XCTest
+import MacPeekCore
+@testable import CleanPeekKit
+
+/// Answers commands from a table; anything else fails.
+struct FakeRunner: CommandRunning {
+    var answers: [String: String] = [:]
+    func run(_ executable: String, _ arguments: [String]) async throws -> CommandOutput {
+        let key = ([executable] + arguments).joined(separator: " ")
+        guard let answer = answers[key] else { return CommandOutput(stdout: "", stderr: "unknown", status: 1) }
+        return CommandOutput(stdout: answer, stderr: "", status: 0)
+    }
+}
+
+final class TrashBox: @unchecked Sendable {
+    let lock = NSLock()
+    var trashed: [String] = []
+}
+
+final class CleanPeekKitTests: XCTestCase {
+    var home: String!
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    override func setUpWithError() throws {
+        home = (NSTemporaryDirectory() as NSString).appendingPathComponent("cleanpeek-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        try? FileManager.default.removeItem(atPath: home)
+    }
+
+    @discardableResult
+    func file(_ relative: String, bytes: Int, daysOld: Double = 0, fill: UInt8 = 7) throws -> String {
+        let path = (home as NSString).appendingPathComponent(relative)
+        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: path, contents: Data(repeating: fill, count: bytes))
+        let date = now.addingTimeInterval(-daysOld * 86_400)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: path)
+        return path
+    }
+
+    func age(_ relative: String, days: Double) throws {
+        let path = (home as NSString).appendingPathComponent(relative)
+        try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-days * 86_400)], ofItemAtPath: path)
+    }
+
+    func environment(trash: TrashBox = TrashBox(), runner: FakeRunner = FakeRunner(), installed: Set<String> = []) -> CleanEnvironment {
+        var settings = CleanSettings()
+        settings.largeFileBytes = 3_000_000
+        settings.duplicateMinimumBytes = 1_500_000
+        settings.minimumItemBytes = 100_000
+        let home = self.home!
+        return CleanEnvironment(home: home, runner: runner, isAppInstalled: { installed.contains($0) },
+                                trash: { path in
+                                    trash.lock.lock(); trash.trashed.append(path); trash.lock.unlock()
+                                    try FileManager.default.removeItem(atPath: path)
+                                },
+                                volume: { CleanVolume(name: "Test", totalBytes: 100_000_000_000, availableBytes: 5_000_000_000) },
+                                now: { [now] in now }, settings: settings)
+    }
+
+    func testScanFindsEachKindOnce() async throws {
+        try file("Library/Caches/com.example.Editor/blob", bytes: 400_000)
+        try file("Library/Caches/CloudKit/state", bytes: 400_000)
+        try file("Library/Caches/Homebrew/bottle.tar.gz", bytes: 500_000)
+        try file("Library/Developer/Xcode/DerivedData/App-abc/Build/x.o", bytes: 600_000)
+        try file("Library/Logs/DiagnosticReports/crash.ips", bytes: 200_000)
+        try file("Downloads/Old.dmg", bytes: 300_000, daysOld: 90)
+        try file("Downloads/New.pkg", bytes: 300_000, daysOld: 1)
+        try file("Movies/Holiday.mov", bytes: 3_200_000, daysOld: 400)
+        try file("Documents/report.pdf", bytes: 2_000_000, fill: 1)
+        try file("Downloads/report copy.pdf", bytes: 2_000_000, fill: 1)
+        try file("Code/web/package.json", bytes: 10, daysOld: 60)
+        try file("Code/web/node_modules/left-pad/index.js", bytes: 300_000, daysOld: 60)
+        try age("Code/web/node_modules", days: 60)
+        try file("Library/Application Support/com.gone.App/data.db", bytes: 200_000, daysOld: 100)
+        try age("Library/Application Support/com.gone.App", days: 100)
+        try file("Library/Preferences/com.gone.App.plist", bytes: 1_000, daysOld: 100)
+
+        let report = await CleanScanner(environment: environment()).scan()
+        let rules = report.items.map(\.rule)
+        XCTAssertEqual(Set(rules.filter { $0 == "cache.homebrew" }).count, 1)
+        XCTAssertFalse(report.items.contains { $0.rule == "cache.app" && $0.path?.hasSuffix("Homebrew") == true }, "claimed once")
+        XCTAssertFalse(report.items.contains { $0.path?.contains("CloudKit") == true }, "protected caches are never listed")
+        XCTAssertTrue(rules.contains("xcode.derivedData"))
+        XCTAssertTrue(rules.contains("logs.crashReports"))
+
+        let installers = report.items.filter { $0.rule == "downloads.installer" }
+        XCTAssertEqual(installers.first { $0.title == "Old.dmg" }?.isSelectedByDefault, true)
+        XCTAssertEqual(installers.first { $0.title == "New.pkg" }?.isSelectedByDefault, false)
+
+        let movie = try XCTUnwrap(report.items.first { $0.rule == "file.large" })
+        XCTAssertEqual(movie.safety, .personal)
+        XCTAssertFalse(movie.isSelectedByDefault)
+        XCTAssertNotNil(movie.note, "an old file says so")
+
+        let duplicate = try XCTUnwrap(report.items.first { $0.rule == "file.duplicate" })
+        XCTAssertEqual(duplicate.title, "report copy.pdf", "the copy in Downloads goes, the one in Documents stays")
+
+        let project = try XCTUnwrap(report.items.first { $0.rule == "project.nodeModules" })
+        XCTAssertTrue(project.isSelectedByDefault, "untouched for 60 days")
+
+        let leftovers = try XCTUnwrap(report.items.first { $0.rule == "app.leftovers" })
+        XCTAssertEqual(leftovers.allPaths.count, 2)
+
+        XCTAssertEqual(Set(report.items.map(\.id)).count, report.items.count, "ids are unique")
+        XCTAssertFalse(report.isScanning)
+    }
+
+    func testLeftoversOfInstalledAppsAreNotListed() async throws {
+        try file("Library/Application Support/com.alive.App/data.db", bytes: 200_000, daysOld: 100)
+        try age("Library/Application Support/com.alive.App", days: 100)
+        let report = await CleanScanner(environment: environment(installed: ["com.alive.App"])).scan()
+        XCTAssertFalse(report.items.contains { $0.rule == "app.leftovers" })
+    }
+
+    func testCleanDeletesCachesKeepsFolderAndTrashesPersonalFiles() async throws {
+        let cache = try file("Library/Caches/com.example.Editor/blob", bytes: 400_000)
+        let movie = try file("Movies/Holiday.mov", bytes: 3_200_000, daysOld: 400)
+        let trash = TrashBox()
+        let monitor = CleanMonitor(environment: environment(trash: trash))
+        let report = await monitor.scan()
+        let ids = report.items.filter { $0.path == (cache as NSString).deletingLastPathComponent || $0.path == movie }.map(\.id)
+        XCTAssertEqual(ids.count, 2)
+        let run = try await monitor.clean(CleanRequest(scanID: report.scanID, itemIDs: ids), requestedBy: "Test")
+        XCTAssertEqual(Set(run.results.map(\.outcome)), [.deleted, .trashed])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: (cache as NSString).deletingLastPathComponent), "the cache folder stays")
+        XCTAssertEqual(trash.trashed, [movie])
+        let after = await monitor.report(startIfNeeded: false)
+        XCTAssertFalse(after.items.contains { ids.contains($0.id) }, "removed items leave the list")
+        XCTAssertEqual(after.lastRun?.id, run.id)
+    }
+
+    func testCleanRefusesAnOldScan() async throws {
+        try file("Library/Caches/com.example.Editor/blob", bytes: 400_000)
+        let monitor = CleanMonitor(environment: environment())
+        let report = await monitor.scan()
+        do {
+            _ = try await monitor.clean(CleanRequest(scanID: "other", itemIDs: report.items.map(\.id)), requestedBy: "Test")
+            XCTFail("an old scan id is refused")
+        } catch let error as CleanError {
+            XCTAssertEqual(error.code, .staleScan)
+        }
+    }
+
+    func testExecutorRefusesUnsafePaths() throws {
+        let executor = CleanExecutor(environment: environment())
+        func item(_ path: String, method: CleanMethod = .delete, safety: CleanSafety = .safe, modified: Date? = nil) -> CleanItem {
+            CleanItem(category: .cachesAndLogs, rule: "test", title: "t", detail: "", path: path, sizeBytes: 1, modified: modified,
+                      safety: safety, method: method)
+        }
+        XCTAssertNotNil(executor.problem(with: item("/etc/hosts")), "outside home")
+        XCTAssertNotNil(executor.problem(with: item(home + "/Library/../Documents")), "not a plain path")
+        try FileManager.default.createDirectory(atPath: home + "/Documents", withIntermediateDirectories: true)
+        XCTAssertNotNil(executor.problem(with: item(home + "/Documents")), "a folder people keep files in")
+        XCTAssertNotNil(executor.problem(with: item(home + "/Library/Caches", method: .deleteContents)))
+
+        let target = try file("Documents/real.txt", bytes: 10)
+        try FileManager.default.createSymbolicLink(atPath: home + "/link", withDestinationPath: target)
+        XCTAssertNotNil(executor.problem(with: item(home + "/link")), "a symbolic link")
+
+        let personal = try file("Movies/a.mov", bytes: 10, daysOld: 5)
+        XCTAssertNil(executor.problem(with: item(personal, method: .trash, safety: .personal, modified: now.addingTimeInterval(-5 * 86_400))))
+        XCTAssertNotNil(executor.problem(with: item(personal, method: .trash, safety: .personal, modified: now)), "changed since the scan")
+
+        let simulator = CleanItem(category: .developer, rule: "simulator.unavailable", title: "s", detail: "", path: nil, sizeBytes: 1,
+                                  safety: .safe, method: .simulatorDevice, target: "not-a-uuid; rm -rf /")
+        XCTAssertNotNil(executor.problem(with: simulator))
+    }
+
+    func testEstimateSplitsFreedFromTrashed() {
+        let report = CleanReport(scanID: "s", items: [
+            CleanItem(category: .cachesAndLogs, rule: "a", title: "a", detail: "", path: "/a", sizeBytes: 100, safety: .safe,
+                      method: .deleteContents, isSelectedByDefault: true),
+            CleanItem(category: .largeFiles, rule: "b", title: "b", detail: "", path: "/b", sizeBytes: 50, safety: .personal, method: .trash,
+                      isSelectedByDefault: true),
+            CleanItem(category: .containersAndModels, rule: "c", title: "c", detail: "", path: "/c", sizeBytes: 999, safety: .review,
+                      method: .openPeek, target: "modelpeek"),
+        ], volume: CleanVolume(name: "v", totalBytes: 1000, availableBytes: 10))
+        XCTAssertEqual(report.defaultSelection.count, 1, "personal files are never ticked by default")
+        let estimate = report.estimate(Set(report.items.map(\.id)))
+        XCTAssertEqual(estimate.freedBytes, 100)
+        XCTAssertEqual(estimate.trashedBytes, 50)
+        XCTAssertEqual(estimate.itemCount, 2, "items removed elsewhere are not counted")
+        XCTAssertEqual(estimate.availableAfterBytes, 110)
+    }
+
+    func testScheduleOnlyTakesSafeSelfHealingItems() {
+        let safe = CleanItem(category: .cachesAndLogs, rule: "a", title: "a", detail: "", path: "/a", sizeBytes: 1, safety: .safe,
+                             method: .deleteContents, isSelectedByDefault: true)
+        let trash = CleanItem(category: .trashAndInstallers, rule: "b", title: "b", detail: "", path: "/b", sizeBytes: 1, safety: .review,
+                              method: .trash, isSelectedByDefault: true)
+        XCTAssertTrue(CleanSchedule.eligible(safe))
+        XCTAssertFalse(CleanSchedule.eligible(trash))
+        var schedule = CleanSchedule(frequency: .weekly, lastRun: now)
+        XCTAssertFalse(schedule.isDue(now: now.addingTimeInterval(86_400)))
+        XCTAssertTrue(schedule.isDue(now: now.addingTimeInterval(8 * 86_400)))
+        schedule.frequency = .off
+        XCTAssertFalse(schedule.isDue(now: now.addingTimeInterval(800 * 86_400)))
+    }
+
+    func testParsers() {
+        let devices = """
+        {"devices":{"rt":[{"udid":"8174B255-2E5B-4984-B6D9-BB7F192749F0","name":"iPhone 12","isAvailable":false,"availabilityError":"runtime profile not found"},
+        {"udid":"A78A672F-E477-4C4A-A88B-AD83A09C6473","name":"iPhone 17","isAvailable":true}]}}
+        """
+        XCTAssertEqual(SimulatorParsing.unavailableDevices(devices).map(\.name), ["iPhone 12"])
+        let runtimes = """
+        {"1EF8DC50-D282-4E92-979B-AD88453FC704":{"identifier":"1EF8DC50-D282-4E92-979B-AD88453FC704","platformIdentifier":"com.apple.platform.iphonesimulator","version":"17.0","sizeBytes":8338867041,"deletable":true,"lastUsedAt":"2024-01-01T00:00:00Z"}}
+        """
+        let runtime = SimulatorParsing.runtimes(runtimes).first
+        XCTAssertEqual(runtime?.platform, "iOS")
+        XCTAssertEqual(runtime?.sizeBytes, 8_338_867_041)
+        XCTAssertNotNil(runtime?.lastUsed)
+        let docker = """
+        {"Type":"Images","Size":"1.5GB","Reclaimable":"500MB (33%)"}
+        {"Type":"Build Cache","Size":"200MB","Reclaimable":"200MB"}
+        """
+        let usage = DockerParsing.diskUsage(docker)
+        XCTAssertEqual(usage.total, 1_700_000_000)
+        XCTAssertEqual(usage.reclaimable, 700_000_000)
+        XCTAssertTrue(CleanRules.looksLikeBundleID("com.example.App"))
+        XCTAssertFalse(CleanRules.looksLikeBundleID("Google"))
+        XCTAssertEqual(CleanRules.bundleID(fromLibraryName: "com.example.App.savedState"), "com.example.App")
+        XCTAssertEqual(RunningApps.bundleIDs(fromProcessList: "/bin/zsh\n"), [])
+    }
+
+    func testOlderConsolesDecodeNewValues() throws {
+        let json = #"{"id":"x","category":"somethingNew","rule":"r","title":"t","detail":"d","relatedPaths":[],"sizeBytes":1,"safety":"weird","method":"vanish","isSelectedByDefault":false}"#
+        let item = try JSONDecoder().decode(CleanItem.self, from: Data(json.utf8))
+        XCTAssertEqual(item.category, .other)
+        XCTAssertEqual(item.safety, .personal)
+        XCTAssertEqual(item.method, .infoOnly)
+        XCTAssertFalse(item.isRemovable)
+    }
+}

@@ -13,6 +13,7 @@ enum Log {
     static let sleepPeek = Logger(subsystem: subsystem, category: "MacPeek.SleepPeek")
     static let processPeek = Logger(subsystem: subsystem, category: "MacPeek.ProcessPeek")
     static let diskPeek = Logger(subsystem: subsystem, category: "MacPeek.DiskPeek")
+    static let cleanPeek = Logger(subsystem: subsystem, category: "MacPeek.CleanPeek")
     static let memoryPeek = Logger(subsystem: subsystem, category: "MacPeek.MemoryPeek")
     static let cpuPeek = Logger(subsystem: subsystem, category: "MacPeek.CPUPeek")
     static let netPeek = Logger(subsystem: subsystem, category: "MacPeek.NetPeek")

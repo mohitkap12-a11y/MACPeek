@@ -47,6 +47,8 @@ private struct StorageSection: View {
 
 private struct MainVolumeCard: View {
     @EnvironmentObject private var store: DiskStore
+    @EnvironmentObject private var router: UtilityRouter
+    @EnvironmentObject private var registry: UtilityRegistry
     let volume: VolumeCapacity
 
     private var chartMaximum: Double {
@@ -95,8 +97,18 @@ private struct MainVolumeCard: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(PeekTheme.muted)
             }
-            Text("Read and write rates of your processes together.")
-                .font(.system(size: 10.5)).foregroundStyle(PeekTheme.muted)
+            HStack {
+                Text("Read and write rates of your processes together.")
+                    .font(.system(size: 10.5)).foregroundStyle(PeekTheme.muted)
+                Spacer(minLength: 4)
+                if registry.module(for: UtilityCatalog.cleanPeek.id) != nil {
+                    Button("Free up space…") { router.go(.utility(UtilityCatalog.cleanPeek.id)) }
+                        .controlSize(.small)
+                        .buttonStyle(.bordered)
+                        .tint(volume.isLowOnSpace ? PeekTheme.amber : nil)
+                        .help("See what CleanPeek can remove safely")
+                }
+            }
         }
         .themedCard(radius: 12, padding: 12)
     }

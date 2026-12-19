@@ -24,6 +24,10 @@ public struct SystemSettingsPane: Equatable, Sendable {
     public static let sound = SystemSettingsPane(
         id: "sound", title: "Sound",
         urlStrings: ["x-apple.systempreferences:com.apple.Sound-Settings.extension", rootURLString])
+    public static let fullDiskAccess = SystemSettingsPane(
+        id: "fullDiskAccess", title: "Full Disk Access",
+        urlStrings: ["x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles",
+                     "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles", rootURLString])
     public static let softwareUpdate = SystemSettingsPane(
         id: "softwareUpdate", title: "Software Update",
         urlStrings: ["x-apple.systempreferences:com.apple.Software-Update-Settings.extension",

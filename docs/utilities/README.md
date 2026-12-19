@@ -12,6 +12,7 @@ which statements are verified OS facts versus inference.
 - [FileLockPeek](filelockpeek.md)
 - [ProcessPeek](processpeek.md)
 - [DiskPeek](diskpeek.md)
+- [CleanPeek](cleanpeek.md)
 - [EnvPeek](envpeek.md)
 - [NetPeek](netpeek.md)
 - [DNSPeek](dnspeek.md)

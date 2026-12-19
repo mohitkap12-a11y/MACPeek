@@ -7,6 +7,7 @@ enum MacPeekApp {
     static func main() {
         #if DEBUG
         if SettingsSnapshots.runIfRequested() { return }
+        if CleanSnapshots.runIfRequested() { return }
         #endif
         let app = NSApplication.shared
         let lifecycle = AppLifecycle()

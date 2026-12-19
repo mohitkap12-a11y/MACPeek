@@ -88,6 +88,17 @@ public enum UtilityCatalog {
                 "Per-process disk I/O counters (libproc) for processes your user can inspect, only while DiskPeek is open"],
         permissions: ["None. Other users' processes are not shown, and DiskPeek never looks inside your folders."]
     )
+    public static let cleanPeek = UtilityInfo(
+        id: "cleanpeek", name: "CleanPeek", question: "What can I delete safely to free up space?",
+        tagline: "See what can be removed safely, and free up space.",
+        summary: "Scans for caches, logs, developer files (Xcode, simulators, package caches, old node_modules), installers, unused apps and the files apps left behind, iPhone backups, large and old files, and duplicates. Each item says what it is and why it is safe or worth a look; safe items are ticked for you, your own files never are. It shows how much space you get back before you clean. Caches and build files are deleted, everything else goes to the Trash, and every clean is logged.",
+        icon: "sparkles", category: .everyday, availability: .available,
+        reads: ["Sizes of folders in your Library (caches, logs, developer files, app support files) and of your home folder outside Library, only when you scan",
+                "Spotlight's last-opened dates for apps and large files, the list of running apps (ps), and `xcrun simctl`, `tmutil listlocalsnapshots` and `docker system df` when installed",
+                "With Full Disk Access only: the Trash, Mail's attachment copies and iPhone backups"],
+        permissions: ["None to scan your own folders. Full Disk Access, if you grant it, adds the Trash, Mail attachments and iPhone backups. Nothing needs administrator rights; apps installed for all users are shown but not removed."]
+    )
+
     public static let envPeek = UtilityInfo(
         id: "envpeek", name: "EnvPeek", question: "What environment variables does this environment see?",
         tagline: "Inspect and search environment variables.",
@@ -158,7 +169,7 @@ public enum UtilityCatalog {
 
     public static let all: [UtilityInfo] = [
         portPeek, displayPeek, usbPeek, netPeek, sleepPeek, memoryPeek, cpuPeek,
-        fileLockPeek, processPeek, diskPeek, envPeek, dnsPeek,
+        fileLockPeek, processPeek, diskPeek, cleanPeek, envPeek, dnsPeek,
         soundPeek, updatePeek, gpuPeek, containerPeek, modelPeek,
     ]
 

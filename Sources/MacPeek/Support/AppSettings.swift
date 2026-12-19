@@ -4,6 +4,7 @@ import SwiftUI
 import ServiceManagement
 import Combine
 import VitalsKit
+import CleanPeekKit
 
 enum AppearanceMode: String, CaseIterable, Identifiable {
     case system, light, dark
@@ -85,6 +86,14 @@ final class AppSettings: ObservableObject {
     /// UpdatePeek may install updates that need administrator rights (macOS updates, casks whose installer uses sudo,
     /// npm packages in a root-owned folder), each time with macOS's own password dialog. Off: it shows the command instead.
     @Published var updatePeekAdminInstalls: Bool { didSet { defaults.set(updatePeekAdminInstalls, forKey: "updatePeek.adminInstalls") } }
+    /// CleanPeek's scheduled clean of safe items (caches, logs, build files). Off by default.
+    @Published var cleanSchedule: CleanSchedule {
+        didSet {
+            // Turning the schedule on never cleans at once: the first run is one interval later.
+            if oldValue.frequency != cleanSchedule.frequency, cleanSchedule.frequency != .off { cleanSchedule.lastRun = Date() }
+            defaults.set(try? JSONEncoder().encode(cleanSchedule), forKey: "cleanPeek.schedule")
+        }
+    }
     @Published private(set) var launchAtLogin: Bool
     @Published var launchAtLoginError: String?
 
@@ -119,6 +128,7 @@ final class AppSettings: ObservableObject {
         }
         groupAppHelpers = defaults.object(forKey: "groupAppHelpers") as? Bool ?? true
         updatePeekAdminInstalls = defaults.object(forKey: "updatePeek.adminInstalls") as? Bool ?? true
+        cleanSchedule = defaults.data(forKey: "cleanPeek.schedule").flatMap { try? JSONDecoder().decode(CleanSchedule.self, from: $0) } ?? CleanSchedule()
         launchAtLogin = SMAppService.mainApp.status == .enabled
         applyTheme()
     }

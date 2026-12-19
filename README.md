@@ -100,6 +100,7 @@ there directly.
 | **FileLockPeek** | What process is using this file? | ✅ Available |
 | **ProcessPeek** | What exactly is this process? | ✅ Available |
 | **DiskPeek** | Which app is using my disk right now, and how full is each drive? | ✅ Available |
+| **CleanPeek** | What can I delete safely to free up space? | ✅ Available |
 | **EnvPeek** | What environment variables does this environment see? | ✅ Available |
 | **DNSPeek** | Which DNS servers is my Mac using, and do they respond? | ✅ Available |
 | **SoundPeek** | Why is my audio going to the wrong place? | ✅ Available |
@@ -206,7 +207,7 @@ nobody logged in: `curl -fsSL https://macpeekapp.com/install.sh | sudo sh`, then
 [docs/agent.md](docs/agent.md).
 
 ## Roadmap
-Seventeen utilities are built (PortPeek, FileLockPeek, DisplayPeek, USBPeek, SleepPeek, MemoryPeek, CPUPeek, ProcessPeek, DiskPeek,
+Eighteen utilities are built (PortPeek, FileLockPeek, DisplayPeek, USBPeek, SleepPeek, MemoryPeek, CPUPeek, ProcessPeek, DiskPeek, CleanPeek,
 EnvPeek, NetPeek, DNSPeek, SoundPeek, UpdatePeek, GPUPeek, ContainerPeek, ModelPeek); 0.5.0 adds alerts, the menu-bar readout, 24-hour history, sensors and helper grouping. Next are global search, accessibility and localization
 polish.
 
@@ -221,6 +222,7 @@ default, see [Privacy](#privacy)), so there is nothing else to install on the ma
 
 - **Fleet overview**: every Mac, its CPU, memory, disk, network and uptime, and whether anything needs attention
 - **Live Peeks, per Mac**: CPUPeek, GPUPeek, MemoryPeek, DiskPeek, NetPeek, DNSPeek, PortPeek, ProcessPeek and more, refreshed every second
+- **CleanPeek, per Mac**: what can be removed safely on each Mac and how much space it gives back; tick and clean from Remote, or ask Claude
 - **History**: reachability and CPU, GPU, memory, disk, network and disk-activity charts, from live to 1 month, with CSV export
 - **Alerts**: CPU, temperature, memory pressure, disk full and a Mac going offline, with thresholds you set
 - **Actions with the same safety checks as on the Mac**: quit a process or free a port, with confirmation, behind a separate *Allow actions* switch on each Mac

@@ -74,5 +74,6 @@ popover. Every sub-screen has a back button; the popover always reopens on the l
 8. Duplicates an existing excellent utility? Build only if it passes strongly.
 
 ## Non-goals
-Not Activity Monitor, iStat Menus, a cleaner, RAM booster, antivirus, optimizer, MDM or cloud admin tool, AI assistant,
+Not Activity Monitor, iStat Menus, a "one-click optimizer" cleaner (CleanPeek explains each item, ticks only what is safe and
+sends your own files to the Trash), RAM booster, antivirus, optimizer, MDM or cloud admin tool, AI assistant,
 or a cross-platform app.

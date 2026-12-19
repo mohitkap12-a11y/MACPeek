@@ -17,6 +17,7 @@ import VitalsKit
 import SensorsKit
 import BatchKit
 import UpdatePeekKit
+import CleanPeekKit
 
 /// Where the agent's answers come from. `system()` uses the same readers as MacPeek's own utilities; tests pass fakes.
 public struct AgentReaders: Sendable {
@@ -60,6 +61,11 @@ public struct AgentReaders: Sendable {
     public var updates: @Sendable (_ refresh: Bool) async throws -> UpdatesSnapshot = { _ in
         throw RemoteError(.unavailable, "This Mac does not report that.")
     }
+    /// What can be removed (CleanPeek): answers at once, scanning in the background. `refresh` asks for a new scan.
+    public var cleanReport: @Sendable (_ refresh: Bool) async throws -> CleanReport = { _ in
+        throw RemoteError(.unavailable, "This Mac does not report that.")
+    }
+    public var cleanHistory: @Sendable () async throws -> [CleanRun] = { throw RemoteError(.unavailable, "This Mac does not report that.") }
 
     public init(device: @escaping @Sendable () -> DeviceInfo, cpuTopology: @escaping @Sendable () -> CPUTopology,
                 cpuSnapshot: @escaping @Sendable () throws -> CPUSnapshot, memory: @escaping @Sendable () throws -> MemoryStats,
@@ -149,6 +155,8 @@ public struct AgentReaders: Sendable {
                             models: { try await models.read() }, modelLibrary: { await SystemModelLibrary().library() },
                             volumeIO: { try volumeIO.read() })
         readers.updates = { refresh in await AgentReaders.updatesMonitor.snapshot(refresh: refresh) }
+        readers.cleanReport = { refresh in await SharedCleanMonitor.monitor.report(refresh: refresh) }
+        readers.cleanHistory = { await SharedCleanMonitor.monitor.runs }
         return readers
     }
 
@@ -165,6 +173,10 @@ public struct AgentActions: Sendable {
     public var imageRemove: @Sendable (ImageInfo) async -> ContainerActionResult
     public var containerRun: @Sendable (ImageInfo, ContainerRunOptions) async -> ContainerRunResult
     public var modelAction: @Sendable (ModelAction, StoredModel) async -> ModelActionResult
+    /// Removes items of the latest CleanPeek scan, for the named console.
+    public var clean: @Sendable (CleanRequest, _ requestedBy: String) async throws -> CleanRun = { _, _ in
+        throw RemoteError(.unavailable, "This Mac does not clean.")
+    }
 
     public init(freePort: @escaping @Sendable (PortInfo, Bool) async -> TerminationResult,
                 quitProcess: @escaping @Sendable (ProcessEntry, Bool) async -> TerminationResult,
@@ -191,7 +203,7 @@ public struct AgentActions: Sendable {
     public static func system() -> AgentActions {
         let kill = KillService(discovery: LsofPortDiscovery()), terminator = ProcessTerminator()
         let containers = SystemContainerController(), images = SystemImageController(), models = SystemModelLibrary()
-        return AgentActions(freePort: { port, force in force ? await kill.forceTerminate(port) : await kill.terminate(port) },
+        var actions = AgentActions(freePort: { port, force in force ? await kill.forceTerminate(port) : await kill.terminate(port) },
                             quitProcess: { entry, force in
                                 force ? await terminator.forceTerminate(entry) : await terminator.terminate(entry)
                             },
@@ -201,6 +213,8 @@ public struct AgentActions: Sendable {
                             imageRemove: { image in await images.remove(image) },
                             containerRun: { image, options in await images.run(image, options: options) },
                             modelAction: { action, model in await models.perform(action, on: model) })
+        actions.clean = { request, by in try await SharedCleanMonitor.monitor.clean(request, requestedBy: by) }
+        return actions
     }
 }
 
@@ -321,7 +335,14 @@ public struct RequestHandler: Sendable {
             let body = try request.body(VitalsHistoryRequest.self)
             let count = min(max(body.maximumCount, 1), 1_440)
             return try request.response(try await readers.vitalsHistory(body.since, count))
-        case .alerts: return try request.response(try await readers.alerts())
+        case .alerts:
+            // A console that names no generation is older than the low-disk alert: leave out kinds it can't decode.
+            let generation = (try? request.body(AlertsRequest.self))?.generation ?? 1
+            return try request.response(try await readers.alerts().filter { $0.kind.generation <= generation })
+        case .cleanReport:
+            let body = (try? request.body(CleanReportRequest.self)) ?? CleanReportRequest()
+            return try request.response(try await readers.cleanReport(body.refresh))
+        case .cleanHistory: return try request.response(try await readers.cleanHistory())
         case .updates:
             let body = (try? request.body(UpdatesRequest.self)) ?? UpdatesRequest()
             return try request.response(try await readers.updates(body.refresh))
@@ -434,6 +455,18 @@ public struct RequestHandler: Sendable {
                 case .failed(let reason): outcome = "Failed: \(reason)"
                 }
                 return (try request.response(ModelActionResponse(result: result)), ActionRecord(event: event, outcome: outcome))
+            case .cleanRun:
+                let body = try request.body(CleanRequest.self)
+                event = "Clean \(body.itemIDs.count) \(body.itemIDs.count == 1 ? "item" : "items") (CleanPeek)"
+                if let refusal = refusal(console: console, settings: settings) {
+                    return (request.failure(refusal), ActionRecord(event: event, outcome: "Refused: \(refusal.message)"))
+                }
+                do {
+                    let run = try await actions.clean(body, console.identity.name)
+                    return (try request.response(CleanRunResponse(run: run)), ActionRecord(event: event, outcome: run.summary))
+                } catch let error as CleanError {
+                    return (request.failure(RemoteError(.unavailable, error.message)), ActionRecord(event: event, outcome: "Refused: \(error.message)"))
+                }
             case .batchStart:
                 let plan = try request.body(BatchPlan.self)
                 event = "Start batch “\(plan.name)” (\(plan.items.count) \(plan.items.count == 1 ? "item" : "items"))"

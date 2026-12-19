@@ -8,6 +8,7 @@ import NetPeekKit
 import GPUPeekKit
 import SensorsKit
 import VitalsKit
+import CleanPeekKit
 
 /// The one part of MacPeek that runs in the background, and only while something needs it: alerts (on by default),
 /// the 24-hour history (on by default) or the menu-bar readout (off by default). With all three off it does nothing at
@@ -16,6 +17,8 @@ import VitalsKit
 /// seconds unless the menu bar shows it.
 @MainActor
 final class VitalsMonitor: ObservableObject {
+    /// The startup disk for the low-space alert, read at most once a minute.
+    private let diskReading = StartupDiskReading()
     @Published private(set) var latest: VitalsSample?
     /// Recent CPU use, oldest first, for the menu bar's trend line. Set just before `latest`.
     private(set) var cpuTrend: [Double] = []
@@ -294,7 +297,10 @@ final class VitalsMonitor: ObservableObject {
             let observation = AlertObservation(time: now, processes: observed, pressure: sample.pressure,
                                                swapUsedBytes: sample.swapUsedBytes,
                                                networkBytesPerSecond: sample.networkIn.map { $0 + (sample.networkOut ?? 0) },
-                                               thermal: sample.thermal)
+                                               thermal: sample.thermal,
+                                               disk: diskReading.read(now: now).map {
+                                                   DiskObservation(name: $0.name, availableBytes: $0.availableBytes, reclaimableBytes: $0.reclaimableBytes)
+                                               })
             let events = engine.evaluate(observation, settings: settings.alertSettings)
             if !events.isEmpty { raise(events) }
         } else {

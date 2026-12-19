@@ -14,6 +14,8 @@ final class AlertNotifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// Opens MacPeek on the alerts screen.
     var onShow: (() -> Void)?
+    /// Opens the Peek an alert points to, for alerts that are about one place (a full disk opens CleanPeek).
+    var onOpenUtility: ((String) -> Void)?
     var onIgnore: ((String) -> Void)?
     private var installed = false
 
@@ -38,7 +40,10 @@ final class AlertNotifier: NSObject, UNUserNotificationCenterDelegate {
         content.title = event.title
         content.body = event.message
         content.categoryIdentifier = event.processName == nil ? Self.category : Self.processCategory
-        if let name = event.processName { content.userInfo = ["process": name] }
+        var info: [String: String] = [:]
+        if let name = event.processName { info["process"] = name }
+        if event.kind == .lowDiskSpace { info["utility"] = event.kind.utilityID }
+        content.userInfo = info
         content.threadIdentifier = event.kind.rawValue
         if event.isCritical { content.interruptionLevel = .timeSensitive }
         let request = UNNotificationRequest(identifier: event.id.uuidString, content: content, trigger: nil)
@@ -68,12 +73,13 @@ final class AlertNotifier: NSObject, UNUserNotificationCenterDelegate {
         let action = response.actionIdentifier
         let category = response.notification.request.content.categoryIdentifier
         let process = response.notification.request.content.userInfo["process"] as? String
+        let utility = response.notification.request.content.userInfo["utility"] as? String
         Task { @MainActor in
             if action == Self.ignoreAction, let process {
                 self.onIgnore?(process)
             } else if action == UNNotificationDefaultActionIdentifier,
                       category == Self.category || category == Self.processCategory {
-                self.onShow?()
+                if let utility, let open = self.onOpenUtility { open(utility) } else { self.onShow?() }
             }
         }
         completionHandler()
