@@ -162,11 +162,11 @@ enum SettingsSnapshots {
     /// The popover's launcher, built the way the menu-bar controller builds it.
     private static var popover: () -> AnyView = { AnyView(EmptyView()) }
 
-    private static func spin(_ seconds: TimeInterval) {
+    static func spin(_ seconds: TimeInterval) {
         RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
-    private static func capture(_ view: AnyView, size: NSSize, mode: AppearanceMode, to url: URL, titled: Bool,
+    static func capture(_ view: AnyView, size: NSSize, mode: AppearanceMode, to url: URL, titled: Bool,
                                 scale: CGFloat = 1) {
         let style: NSWindow.StyleMask = titled ? [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView] : [.borderless]
         let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: 40, y: 40), size: size), styleMask: style,

@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import MacPeekCore
 import VitalsKit
 
 /// Recent alerts, newest first: what happened, when, and where to look. Process alerts offer "Don't alert about this
@@ -90,12 +91,7 @@ private struct AlertRow: View {
     }
 
     private var utilityName: String {
-        switch alert.kind.utilityID {
-        case "cpupeek": return "CPUPeek"
-        case "memorypeek": return "MemoryPeek"
-        case "netpeek": return "NetPeek"
-        default: return "MacPeek"
-        }
+        UtilityCatalog.info(for: alert.kind.utilityID)?.name ?? "MacPeek"
     }
 }
 #endif

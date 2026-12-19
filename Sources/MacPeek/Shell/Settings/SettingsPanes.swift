@@ -113,10 +113,19 @@ struct AlertsSettingsPane: View {
                         .padding(.leading, 18)
                     }
                     Toggle("The Mac is running hot", isOn: $settings.alertSettings.thermalEnabled)
+                    Toggle("The startup disk is almost full", isOn: $settings.alertSettings.diskEnabled)
+                    if settings.alertSettings.diskEnabled {
+                        Picker("Less than", selection: $settings.alertSettings.diskFreeBytes) {
+                            ForEach([5, 10, 20, 50].map { UInt64($0) * 1_000_000_000 }, id: \.self) {
+                                Text("\(ByteCountText.storage(Int64($0))) free").tag($0)
+                            }
+                        }
+                        .padding(.leading, 18)
+                    }
                 } header: {
                     Text("This Mac")
                 } footer: {
-                    SettingsFootnote("Checking costs a few cheap readings every 5 seconds and a process scan every 10.")
+                    SettingsFootnote("Checking costs a few cheap readings every 5 seconds and a process scan every 10. The disk alert opens CleanPeek.")
                 }
                 if !settings.alertSettings.ignoredProcesses.isEmpty {
                     Section {

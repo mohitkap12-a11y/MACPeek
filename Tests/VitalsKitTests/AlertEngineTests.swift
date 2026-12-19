@@ -170,4 +170,22 @@ final class AlertEngineTests: XCTestCase {
         XCTAssertTrue(AlertEngine.isSteadyGrowth([10, 20, 19, 30]))
         XCTAssertFalse(AlertEngine.isSteadyGrowth([10, 20, 5, 30]))
     }
+
+    func testLowDiskAlertsOncePerEpisodeAndSaysWhatCanGo() {
+        var engine = AlertEngine()
+        let settings = AlertSettings()
+        let low = DiskObservation(name: "Macintosh HD", availableBytes: 8_000_000_000, reclaimableBytes: 14_300_000_000)
+        let first = engine.evaluate(AlertObservation(time: at(0), disk: low), settings: settings)
+        XCTAssertEqual(first.map(\.kind), [.lowDiskSpace])
+        XCTAssertEqual(first.first?.kind.utilityID, "cleanpeek", "the alert opens CleanPeek")
+        XCTAssertTrue(first.first?.message.contains("14.3 GB") == true)
+        XCTAssertTrue(engine.evaluate(AlertObservation(time: at(1), disk: low), settings: settings).isEmpty, "still low: no second alert")
+        XCTAssertTrue(engine.evaluate(AlertObservation(time: at(2)), settings: settings).isEmpty, "a tick without a disk reading keeps the episode")
+        let fine = DiskObservation(name: "Macintosh HD", availableBytes: 50_000_000_000)
+        XCTAssertTrue(engine.evaluate(AlertObservation(time: at(3), disk: fine), settings: settings).isEmpty)
+        var off = settings
+        off.diskEnabled = false
+        var quiet = AlertEngine()
+        XCTAssertTrue(quiet.evaluate(AlertObservation(time: at(0), disk: low), settings: off).isEmpty)
+    }
 }

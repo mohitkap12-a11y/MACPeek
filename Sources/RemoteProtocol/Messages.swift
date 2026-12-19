@@ -7,6 +7,7 @@ import RemoteCrypto
 import BatchKit
 import ModelPeekKit
 import UpdatePeekKit
+import CleanPeekKit
 
 /// What a MacPeek Remote console and a Mac's agent say to each other. Version 2 (accounts) only adds: the envelope
 /// stays at version 1, so older consoles and agents keep talking, and an agent that speaks version 2 lists the
@@ -101,14 +102,24 @@ public struct Operation: RawRepresentable, Hashable, Codable, Sendable, Expressi
     /// `UpdatesRequest`; answer: `UpdatesSnapshot`. Answers at once from the last check; a check runs in the background
     /// when there is none younger than an hour, or on `refresh` (at most once a minute). MacPeek 2.3 and later.
     public static let updates: Operation = "updates.snapshot"
+    /// What can be removed safely (CleanPeek). Body: `CleanReportRequest`; answer: `CleanReport`. Answers at once with the
+    /// last scan (and the running scan's progress); a scan runs in the background when there is none younger than six
+    /// hours, or on `refresh`. MacPeek 2.5 and later.
+    public static let cleanReport: Operation = "clean.report"
+    /// The cleans this Mac ran, newest first. Answer: `[CleanRun]`.
+    public static let cleanHistory: Operation = "clean.history"
+    /// Removes items of the latest scan. Body: `CleanRequest`; answer: `CleanRunResponse`. The Mac checks every item again
+    /// and refuses a list from an older scan.
+    public static let cleanRun: Operation = "clean.run"
 
     public static let reads: [Operation] = [.capabilities, .deviceInfo, .cpuTopology, .cpuSnapshot, .memoryStats, .processUsage,
                                             .diskVolumes, .networkCounters, .networkSnapshot, .ports, .processes, .sleep,
                                             .dnsConfiguration, .dnsProbe, .networkExtras, .dnsOverrides, .bluetooth,
                                             .processOrigin, .processOpenFiles, .containers, .images, .gpu, .models, .modelLibrary, .diskIO,
-                                            .sensors, .vitalsHistory, .alerts, .batchPreflight, .batchStatus, .updates]
+                                            .sensors, .vitalsHistory, .alerts, .batchPreflight, .batchStatus, .updates,
+                                            .cleanReport, .cleanHistory]
     public static let actions: [Operation] = [.freePort, .quitProcess, .containerAction, .imageRemove, .containerRun,
-                                              .batchStart, .batchCancel, .modelAction]
+                                              .batchStart, .batchCancel, .modelAction, .cleanRun]
     /// Account operations: answered by the agent itself, not gated by "Allow actions".
     public static let workspace: [Operation] = [.workspaceStatus, .workspaceRevocations]
     /// Answered by the connection itself, which becomes the tunnel; gated by "Allow tunnels", not "Allow actions".
@@ -501,6 +512,23 @@ public struct ModelActionResponse: Equatable, Codable, Sendable {
     public init(result: ModelActionResult) {
         self.result = result
     }
+}
+
+/// `clean.run`'s answer.
+public struct CleanRunResponse: Equatable, Codable, Sendable {
+    public let run: CleanRun
+
+    public init(run: CleanRun) {
+        self.run = run
+    }
+}
+
+/// The body of `alerts.recent`. A console that sends none gets only the alert kinds MacPeek 2.4 knew, so an older
+/// console never meets a kind it can't decode.
+public struct AlertsRequest: Equatable, Codable, Sendable {
+    /// The newest alert kinds this console decodes (`AlertEvent.Kind.generation`).
+    public var generation: Int
+    public init(generation: Int) { self.generation = generation }
 }
 
 /// `containers.run`: start a container from an image the console saw, with only the options `ContainerRunOptions` allows.

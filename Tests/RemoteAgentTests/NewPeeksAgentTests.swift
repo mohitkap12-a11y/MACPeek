@@ -9,6 +9,8 @@ import USBPeekKit
 import ContainerPeekKit
 import GPUPeekKit
 import ModelPeekKit
+import CleanPeekKit
+import VitalsKit
 import RemoteCrypto
 import RemoteProtocol
 @testable import RemoteAgent
@@ -270,5 +272,58 @@ final class NewPeeksAgentTests: XCTestCase {
         let second = try await sampler.read()
         XCTAssertEqual(first, "0/false")
         XCTAssertEqual(second, "1/true")
+    }
+
+    func testCleanReportIsReadAndCleanRunIsGated() async throws {
+        XCTAssertTrue(Operation.reads.contains(.cleanReport))
+        XCTAssertTrue(Operation.actions.contains(.cleanRun))
+        let calls = Calls()
+        var readers = handler(calls).readers
+        let item = CleanItem(category: .cachesAndLogs, rule: "cache.app", title: "Editor cache", detail: "", path: "/Users/me/Library/Caches/x",
+                             sizeBytes: 5_000_000, safety: .safe, method: .deleteContents, isSelectedByDefault: true)
+        readers.cleanReport = { refresh in CleanReport(scanID: refresh ? "fresh" : "s1", items: [item], finishedAt: Date()) }
+        var actions = handler(calls).actions
+        actions.clean = { request, by in
+            await calls.add("clean \(request.itemIDs.joined()) by \(by)")
+            guard request.scanID == "s1" else { throw CleanError(.staleScan, "Scan again.") }
+            return CleanRun(startedAt: Date(), finishedAt: Date(), requestedBy: by,
+                            results: [CleanItemResult(itemID: item.id, title: item.title, category: item.category, sizeBytes: item.sizeBytes, outcome: .deleted)])
+        }
+        let handler = RequestHandler(readers: readers, actions: actions, agentVersion: "2.5.0")
+
+        let report = await handler.handle(try .request(.cleanReport, body: CleanReportRequest(refresh: true)), from: console(.viewOnly), settings: allowed)
+        XCTAssertEqual(try report.response.body(CleanReport.self).scanID, "fresh")
+
+        let request = try Envelope.request(.cleanRun, body: CleanRequest(scanID: "s1", itemIDs: [item.id]))
+        let viewOnly = await handler.handle(request, from: console(.viewOnly), settings: allowed)
+        XCTAssertEqual(try viewOnly.response.body(RemoteError.self).code, .notPermitted)
+        let off = await handler.handle(request, from: console(.viewAndAct), settings: RemoteSettings(isEnabled: true, allowActions: false))
+        XCTAssertEqual(try off.response.body(RemoteError.self).code, .actionsDisabled)
+        let none = await calls.actions
+        XCTAssertTrue(none.isEmpty)
+
+        let done = await handler.handle(request, from: console(.viewAndAct), settings: allowed)
+        XCTAssertEqual(try done.response.body(CleanRunResponse.self).run.deletedBytes, 5_000_000)
+        XCTAssertEqual(done.record?.event, "Clean 1 item (CleanPeek)")
+        XCTAssertEqual(done.record?.outcome, "Deleted 5.0 MB")
+
+        let stale = await handler.handle(try .request(.cleanRun, body: CleanRequest(scanID: "old", itemIDs: [item.id])),
+                                         from: console(.viewAndAct), settings: allowed)
+        XCTAssertEqual(try stale.response.body(RemoteError.self).code, .unavailable)
+        XCTAssertEqual(stale.record?.outcome, "Refused: Scan again.")
+    }
+
+    func testOlderConsolesDoNotGetNewAlertKinds() async throws {
+        var readers = handler(Calls()).readers
+        readers.alerts = {
+            [AlertEvent(kind: .lowDiskSpace, time: Date(), title: "Disk", message: "Full"),
+             AlertEvent(kind: .thermal, time: Date(), title: "Hot", message: "Hot")]
+        }
+        let handler = RequestHandler(readers: readers, actions: handler(Calls()).actions, agentVersion: "2.5.0")
+        let old = await handler.handle(.request(.alerts), from: console(.viewOnly), settings: allowed)
+        XCTAssertEqual(try old.response.body([AlertEvent].self).map(\.kind), [.thermal])
+        let new = await handler.handle(try .request(.alerts, body: AlertsRequest(generation: AlertEvent.Kind.currentGeneration)),
+                                       from: console(.viewOnly), settings: allowed)
+        XCTAssertEqual(try new.response.body([AlertEvent].self).map(\.kind), [.lowDiskSpace, .thermal])
     }
 }

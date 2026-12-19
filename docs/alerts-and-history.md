@@ -22,6 +22,7 @@ of the Mac's own MacPeek Remote account asks for it (`vitals.history`, `alerts.r
 | Swap growing | Swap used grew ≥ 2 GB within 30 min | `vm.swapusage` |
 | Sustained network traffic | Download + upload ≥ 5 MB/s for 5 min | Physical interfaces only |
 | Running hot | `ProcessInfo.thermalState` serious or critical | Critical is marked critical |
+| Disk almost full | Startup disk has less than 10 GB free (5, 10, 20 or 50 GB), counting space macOS frees by itself | Says how much CleanPeek can remove safely; opens CleanPeek. Critical below a quarter of the threshold |
 
 - One alert per episode: a condition that stays true never alerts twice. After it clears, the same alert waits an hour
   (`repeatMinutes`) before it may be raised again.

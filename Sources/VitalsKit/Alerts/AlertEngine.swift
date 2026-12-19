@@ -35,6 +35,10 @@ public struct AlertSettings: Equatable, Codable, Sendable {
     /// macOS reports a serious or critical thermal state (it is slowing the Mac to cool it down).
     public var thermalEnabled = true
 
+    /// The startup disk has less than `diskFreeBytes` free, counting space macOS can free by itself.
+    public var diskEnabled = true
+    public var diskFreeBytes: UInt64 = 10_000_000_000
+
     /// After an alert clears, the same alert is not sent again for this long.
     public var repeatMinutes = 60
     /// Process names never alerted about (the person chose "Don't alert about this app").
@@ -63,6 +67,8 @@ public struct AlertSettings: Equatable, Codable, Sendable {
         networkBytesPerSecond = try container.decodeIfPresent(Double.self, forKey: .networkBytesPerSecond) ?? d.networkBytesPerSecond
         networkMinutes = try container.decodeIfPresent(Int.self, forKey: .networkMinutes) ?? d.networkMinutes
         thermalEnabled = try container.decodeIfPresent(Bool.self, forKey: .thermalEnabled) ?? d.thermalEnabled
+        diskEnabled = try container.decodeIfPresent(Bool.self, forKey: .diskEnabled) ?? d.diskEnabled
+        diskFreeBytes = try container.decodeIfPresent(UInt64.self, forKey: .diskFreeBytes) ?? d.diskFreeBytes
         repeatMinutes = try container.decodeIfPresent(Int.self, forKey: .repeatMinutes) ?? d.repeatMinutes
         ignoredProcesses = try container.decodeIfPresent([String].self, forKey: .ignoredProcesses) ?? d.ignoredProcesses
     }
@@ -79,6 +85,13 @@ public struct AlertSettings: Equatable, Codable, Sendable {
 public struct AlertEvent: Identifiable, Equatable, Codable, Sendable {
     public enum Kind: String, Codable, Sendable, CaseIterable {
         case runawayProcess, memoryGrowth, memoryPressure, swapGrowth, sustainedNetwork, thermal
+        /// The startup disk is nearly full (MacPeek 2.5).
+        case lowDiskSpace
+
+        /// The protocol generation that introduced the kind: 1 for MacPeek 2.4 and earlier, 2 for 2.5. A console asks for
+        /// the generations it can decode (`AlertsRequest`).
+        public var generation: Int { self == .lowDiskSpace ? 2 : 1 }
+        public static let currentGeneration = 2
 
         public var title: String {
             switch self {
@@ -88,6 +101,7 @@ public struct AlertEvent: Identifiable, Equatable, Codable, Sendable {
             case .swapGrowth: return "Swap growing"
             case .sustainedNetwork: return "Sustained network traffic"
             case .thermal: return "Running hot"
+            case .lowDiskSpace: return "Disk almost full"
             }
         }
 
@@ -99,6 +113,7 @@ public struct AlertEvent: Identifiable, Equatable, Codable, Sendable {
             case .swapGrowth: return "externaldrive"
             case .sustainedNetwork: return "arrow.up.arrow.down"
             case .thermal: return "thermometer.high"
+            case .lowDiskSpace: return "internaldrive"
             }
         }
 
@@ -108,6 +123,7 @@ public struct AlertEvent: Identifiable, Equatable, Codable, Sendable {
             case .runawayProcess, .thermal: return "cpupeek"
             case .memoryGrowth, .memoryPressure, .swapGrowth: return "memorypeek"
             case .sustainedNetwork: return "netpeek"
+            case .lowDiskSpace: return "cleanpeek"
             }
         }
     }
@@ -163,15 +179,31 @@ public struct AlertObservation: Equatable, Sendable {
     /// Download + upload over physical interfaces, bytes per second.
     public let networkBytesPerSecond: Double?
     public let thermal: ThermalLevel?
+    /// The startup disk: its name, the space free (counting what macOS frees by itself), and what CleanPeek's last scan
+    /// found can safely go. Nil on ticks that did not read the disk.
+    public let disk: DiskObservation?
 
     public init(time: Date, processes: [ProcessObservation]? = nil, pressure: MemoryPressure? = nil, swapUsedBytes: UInt64? = nil,
-                networkBytesPerSecond: Double? = nil, thermal: ThermalLevel? = nil) {
+                networkBytesPerSecond: Double? = nil, thermal: ThermalLevel? = nil, disk: DiskObservation? = nil) {
         self.time = time
+        self.disk = disk
         self.processes = processes
         self.pressure = pressure
         self.swapUsedBytes = swapUsedBytes
         self.networkBytesPerSecond = networkBytesPerSecond
         self.thermal = thermal
+    }
+}
+
+public struct DiskObservation: Equatable, Sendable {
+    public let name: String
+    public let availableBytes: UInt64
+    public let reclaimableBytes: UInt64?
+
+    public init(name: String, availableBytes: UInt64, reclaimableBytes: UInt64? = nil) {
+        self.name = name
+        self.availableBytes = availableBytes
+        self.reclaimableBytes = reclaimableBytes
     }
 }
 
@@ -279,6 +311,18 @@ public struct AlertEngine: Sendable {
             }
         } else if observation.thermal == nil {
             if started["thermal"] != nil { stillTrue.insert("thermal") }
+        }
+
+        if settings.diskEnabled, let disk = observation.disk, disk.availableBytes < settings.diskFreeBytes {
+            condition("disk", after: 0) { _ in
+                let free = ByteCountText.storage(Int64(disk.availableBytes))
+                let found = disk.reclaimableBytes.flatMap { $0 > 0 ? " CleanPeek found \(ByteCountText.storage(Int64($0))) that can go safely." : nil }
+                    ?? " CleanPeek shows what can be removed safely."
+                return AlertEvent(kind: .lowDiskSpace, time: now, title: "\(disk.name) is almost full",
+                                  message: "Only \(free) is free.\(found)", isCritical: disk.availableBytes < settings.diskFreeBytes / 4)
+            }
+        } else if observation.disk == nil {
+            if started["disk"] != nil { stillTrue.insert("disk") }
         }
 
         // Conditions that are no longer true end their episode.

@@ -61,6 +61,7 @@ let package = Package(
         .library(name: "ContainerPeekKit", targets: ["ContainerPeekKit"]),
         .library(name: "GPUPeekKit", targets: ["GPUPeekKit"]),
         .library(name: "ModelPeekKit", targets: ["ModelPeekKit"]),
+        .library(name: "CleanPeekKit", targets: ["CleanPeekKit"]),
         .library(name: "VitalsKit", targets: ["VitalsKit"]),
         .library(name: "SensorsKit", targets: ["SensorsKit"]),
         .library(name: "RemoteCrypto", targets: ["RemoteCrypto"]),
@@ -94,6 +95,9 @@ let package = Package(
         .target(name: "ContainerPeekKit", dependencies: ["MacPeekCore"], path: "Sources/ContainerPeekKit"),
         .target(name: "GPUPeekKit", dependencies: ["MacPeekCore"], path: "Sources/GPUPeekKit"),
         .target(name: "ModelPeekKit", dependencies: ["MacPeekCore", "GPUPeekKit"], path: "Sources/ModelPeekKit"),
+        // What can be removed safely and removing it (caches, developer files, unused apps, large files, duplicates).
+        // UI-free and tested on Linux; hashing uses CryptoKit, or swift-crypto on Linux.
+        .target(name: "CleanPeekKit", dependencies: ["MacPeekCore"] + cryptoTargetDependencies, path: "Sources/CleanPeekKit"),
         .target(name: "RemoteCrypto", dependencies: cryptoTargetDependencies, path: "Sources/RemoteCrypto"),
         // The background monitor's logic: alerts, the 24-hour history, the menu-bar readout and grouping helper processes
         // under their app. UI-free; the app samples, VitalsKit decides.
@@ -105,13 +109,14 @@ let package = Package(
         .target(name: "PrivilegedOpsKit", path: "Sources/PrivilegedOpsKit"),
         .target(name: "BatchKit", dependencies: ["MacPeekCore", "PrivilegedOpsKit"], path: "Sources/BatchKit"),
         .target(name: "RemoteProtocol", dependencies: ["RemoteCrypto", "MacPeekCore", "PortPeekKit", "ProcessPeekKit", "ContainerPeekKit",
-                                                       "BatchKit", "ModelPeekKit", "UpdatePeekKit"],
+                                                       "BatchKit", "ModelPeekKit", "UpdatePeekKit", "CleanPeekKit"],
                 path: "Sources/RemoteProtocol"),
         .target(
             name: "RemoteAgent",
             dependencies: ["RemoteCrypto", "RemoteProtocol", "MacPeekCore", "CPUPeekKit", "MemoryPeekKit", "DiskPeekKit",
                            "NetPeekKit", "PortPeekKit", "ProcessPeekKit", "SleepPeekKit", "DNSPeekKit", "USBPeekKit",
-                           "ContainerPeekKit", "GPUPeekKit", "ModelPeekKit", "VitalsKit", "SensorsKit", "BatchKit", "UpdatePeekKit"],
+                           "ContainerPeekKit", "GPUPeekKit", "ModelPeekKit", "VitalsKit", "SensorsKit", "BatchKit", "UpdatePeekKit",
+                           "CleanPeekKit"],
             path: "Sources/RemoteAgent"
         ),
         // The headless agent's logic: settings, identity file, command line, launchd job, status, doctor and its own
@@ -125,7 +130,7 @@ let package = Package(
         // `macpeek-agent`: the command and the daemon launchd runs (docs/agent.md). Its commands do nothing off macOS.
         .executableTarget(
             name: "MacPeekAgent",
-            dependencies: ["AgentServiceKit", "RemoteAgent", "RemoteCrypto", "RemoteProtocol", "PrivilegedOpsKit", "BatchKit"],
+            dependencies: ["AgentServiceKit", "RemoteAgent", "RemoteCrypto", "RemoteProtocol", "PrivilegedOpsKit", "BatchKit", "CleanPeekKit", "VitalsKit"],
             path: "Sources/MacPeekAgent"
         ),
         // `macpeek-admin-helper`: MacPeek.app's admin-installs helper, registered with SMAppService only when the person
@@ -142,7 +147,7 @@ let package = Package(
                            "ProcessPeekKit", "DiskPeekKit", "EnvPeekKit", "DNSPeekKit", "NetPeekKit",
                            "SoundPeekKit", "UpdatePeekKit", "MemoryPeekKit", "CPUPeekKit", "ContainerPeekKit", "GPUPeekKit",
                            "ModelPeekKit", "VitalsKit", "SensorsKit", "RemoteAgent", "RemoteCrypto",
-                           "RemoteProtocol", "PrivilegedOpsKit", "AgentServiceKit", "BatchKit"] + sparkleTargetDependencies,
+                           "RemoteProtocol", "PrivilegedOpsKit", "AgentServiceKit", "BatchKit", "CleanPeekKit"] + sparkleTargetDependencies,
             path: "Sources/MacPeek"
         ),
         .testTarget(name: "MacPeekCoreTests", dependencies: ["MacPeekCore"], path: "Tests/MacPeekCoreTests"),
@@ -219,6 +224,7 @@ let package = Package(
             path: "Tests/ModelPeekKitTests",
             resources: [.copy("Fixtures")]
         ),
+        .testTarget(name: "CleanPeekKitTests", dependencies: ["CleanPeekKit", "MacPeekCore"], path: "Tests/CleanPeekKitTests"),
         .testTarget(name: "VitalsKitTests", dependencies: ["VitalsKit", "MemoryPeekKit", "CPUPeekKit", "MacPeekCore"],
                     path: "Tests/VitalsKitTests"),
         .testTarget(name: "SensorsKitTests", dependencies: ["SensorsKit"], path: "Tests/SensorsKitTests"),
@@ -236,7 +242,8 @@ let package = Package(
             name: "RemoteAgentTests",
             dependencies: ["RemoteAgent", "RemoteCrypto", "RemoteProtocol", "MacPeekCore", "CPUPeekKit", "MemoryPeekKit",
                            "DiskPeekKit", "NetPeekKit", "PortPeekKit", "ProcessPeekKit", "SleepPeekKit", "DNSPeekKit",
-                           "USBPeekKit", "ContainerPeekKit", "GPUPeekKit", "ModelPeekKit", "VitalsKit", "SensorsKit", "BatchKit", "UpdatePeekKit"],
+                           "USBPeekKit", "ContainerPeekKit", "GPUPeekKit", "ModelPeekKit", "VitalsKit", "SensorsKit", "BatchKit", "UpdatePeekKit",
+                           "CleanPeekKit"],
             path: "Tests/RemoteAgentTests"
         ),
     ]
