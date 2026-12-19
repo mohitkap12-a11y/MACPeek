@@ -61,6 +61,8 @@ public actor AccountJoinFlow {
     private let role: ConsoleRole
     /// What is asking: nil for the MacPeek app, "agent" for the headless `macpeek-agent`, so consoles can say which.
     private let source: String?
+    /// What runs on this Mac, sent with the request (docs/privacy.md); nil sends nothing.
+    private let facts: DeviceFacts?
     private let http: AccountHTTP
     private let baseURL: URL
     private let onPhase: @Sendable (Phase) -> Void
@@ -74,7 +76,7 @@ public actor AccountJoinFlow {
     /// `role` is the most the account's devices may do here: View and act unless the app says otherwise. Actions still
     /// need the separate "Allow actions" switch on this Mac.
     public init(state: AgentState, identity: DeviceIdentity, name: String, role: ConsoleRole = .viewAndAct, source: String? = nil,
-                http: AccountHTTP, baseURL: URL = AccountService.baseURL(), clock: @escaping @Sendable () -> Date = Date.init,
+                facts: DeviceFacts? = nil, http: AccountHTTP, baseURL: URL = AccountService.baseURL(), clock: @escaping @Sendable () -> Date = Date.init,
                 onPhase: @escaping @Sendable (Phase) -> Void = { _ in }) {
         self.state = state
         self.identity = identity
@@ -84,6 +86,7 @@ public actor AccountJoinFlow {
         self.name = trimmed.isEmpty ? "Mac" : trimmed
         self.role = role
         self.source = source
+        self.facts = facts
         self.http = http
         self.baseURL = baseURL
         self.clock = clock
@@ -101,6 +104,7 @@ public actor AccountJoinFlow {
                 "signature": signature.base64EncodedString(),
             ]
             if let source { ask["source"] = source }
+            if let facts { ask["info"] = facts.json }
             let reply = try await call("POST", "/mac-joins", body: ask)
             guard let id = reply["id"] as? String, let secret = reply["secret"] as? String,
                   let page = (reply["url"] as? String).flatMap(URL.init(string:)) else { throw Failure.unexpected }

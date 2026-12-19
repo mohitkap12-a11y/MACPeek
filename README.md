@@ -133,7 +133,7 @@ is switched off does no work at all: no polling, no scanning, nothing in the lau
   the browser shows which tab is busy
 - If macOS hides the menu-bar icon (full menu bar, or the notch), MacPeek says so once and opens in a window when launched
   again. Details: [docs/alerts-and-history.md](docs/alerts-and-history.md)
-- No account, no telemetry, no cloud. One third-party dependency: [Sparkle](https://sparkle-project.org) for in-app updates. The network traffic is a once-a-day check of GitHub for a new MacPeek release (switch it off in Settings) and checks you start yourself (NetPeek pings, DNSPeek lookups, UpdatePeek's macOS and npm checks). ModelPeek asks Ollama's and LM Studio's APIs on 127.0.0.1 while they run, which never leaves your Mac. Remote management, for the separate MacPeek Remote console, is off unless you turn it on
+- No account, no analytics, no cloud. One third-party dependency: [Sparkle](https://sparkle-project.org) for in-app updates. The network traffic is a once-a-day check of GitHub for a new MacPeek release (switch it off in Settings) and checks you start yourself (NetPeek pings, DNSPeek lookups, UpdatePeek's macOS and npm checks). ModelPeek asks Ollama's and LM Studio's APIs on 127.0.0.1 while they run, which never leaves your Mac. Remote management, for the separate MacPeek Remote console, is off unless you turn it on
 
 ## Install
 Download `MacPeek-x.y.z.dmg` from [Releases](../../releases/latest), drag **MacPeek** to **Applications**,
@@ -178,8 +178,12 @@ MacPeek runs as your user and never elevates privileges. It can only see and ter
 Termination never trusts a stale PID. Details: [SECURITY.md](SECURITY.md).
 
 ## Privacy
-No account, no telemetry, no cloud. MacPeek reads local system information to show it to you and never
-transmits it. MacPeek asks GitHub about once a day whether a newer release exists (Settings → Check for updates automatically; update downloads are verified with an EdDSA signature). Otherwise the only network traffic is what you ask for: NetPeek's pings, DNSPeek's lookups and UpdatePeek's macOS and npm
+No account, no analytics, no cloud. MacPeek reads local system information to show it to you and never
+transmits it. The one exception is a Mac you add to a MacPeek Remote account yourself: it then tells MacPeek Remote's
+service, when it joins and each time it connects to the relay, a few general facts and nothing else: that MacPeek runs
+and its version, the macOS version, the chip family ("Apple M2", "Intel"), the update channel (stable or beta) and which
+Remote Management switches are on. Never the Mac's name, addresses, user names, readings, processes or files
+([what the service keeps](https://remote.macpeekapp.com/privacy/)). MacPeek asks GitHub about once a day whether a newer release exists (Settings → Check for updates automatically; update downloads are verified with an EdDSA signature). Otherwise the only network traffic is what you ask for: NetPeek's pings, DNSPeek's lookups and UpdatePeek's macOS and npm
 checks (Apple's update servers and the npm registry), each run only when you press the button. Each utility documents exactly what it reads (see Manage utilities).
 
 Alerts, the menu-bar readout and the 24-hour history are worked out on this Mac by one background monitor that runs only

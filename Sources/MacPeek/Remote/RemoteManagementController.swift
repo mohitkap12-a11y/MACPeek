@@ -164,7 +164,10 @@ final class RemoteManagementController: ObservableObject {
     func startJoin() {
         guard isEnabled, let state, let identity else { return }
         joinWork?.cancel()
-        let flow = AccountJoinFlow(state: state, identity: identity, name: Self.deviceName, http: URLSessionAccountHTTP()) { [weak self] phase in
+        let facts = DeviceFacts(host: MacServices.app, version: Self.appVersion, settings: settings,
+                                previewBuilds: UserDefaults.standard.bool(forKey: DeviceFacts.previewBuildsKey))
+        let flow = AccountJoinFlow(state: state, identity: identity, name: Self.deviceName, facts: facts,
+                                   http: URLSessionAccountHTTP()) { [weak self] phase in
             let controller = self
             Task { @MainActor in controller?.joinChanged(phase) }
         }

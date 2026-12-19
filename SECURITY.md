@@ -10,7 +10,11 @@ version, macOS version and reproduction steps. We aim to acknowledge reports wit
 credit reporters who want it once a fix ships (responsible disclosure).
 
 ## Security model
-- **No telemetry, no accounts, no cloud.** Nothing is sent to MacPeek or any analytics service. MacPeek checks GitHub
+- **No analytics, no accounts, no cloud.** Nothing is sent to MacPeek or any analytics service, with one exception
+  the person chooses: a Mac added to a MacPeek Remote account tells that service, when it joins and when it connects to
+  the relay, which version of MacPeek runs, the macOS version, the chip family, the update channel and which Remote
+  Management switches are on (`DeviceFacts`). The service checks each field against a tight pattern and keeps nothing
+  else; no names, addresses, readings, processes or files. MacPeek checks GitHub
   for a new release about once a day (Sparkle; switch it off in Settings; downloads are verified with an EdDSA signature
   and Apple's code signature). Otherwise the only network traffic is what you ask for, each only when you press the button: NetPeek pings your router and DNS servers,
   DNSPeek looks up a name you type, UpdatePeek's **Check now** asks Apple's update servers (`softwareupdate --list`),
