@@ -4,6 +4,11 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 ### Added
+- **Version report for MacPeek Remote accounts.** A Mac you added to a MacPeek Remote account now tells the service,
+  with its join request and each time it connects to the relay, which version of MacPeek (or `macpeek-agent`) runs,
+  the macOS version, the chip family, the update channel and which Remote Management switches are on. General facts
+  only, nothing that names the Mac or its person (`DeviceFacts`). Macs in no account send nothing. README and
+  SECURITY.md say so.
 - **Admin installs in MacPeek.app**, like `macpeek-agent`. MacPeek Remote batches can now install macOS updates, and
   Homebrew casks and global npm packages that need administrator rights, on a Mac running MacPeek. Nobody is at the Mac
   to type a password during a batch, so these used to fail. **Off by default**: Settings ▸ Remote Management ▸ Allow
@@ -16,6 +21,11 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
   quiet while a Mac is only asleep, unless the watch includes sleep. macOS is held for at most a second while it is
   sent. Older relays ignore it. `RelayClient.willSleep()`, `RelaySession.sendSleep()` and `SystemSleepWatcher` in
   `RemoteAgent`.
+
+### Fixed
+- **Allow admin installs** no longer says "macOS did not register MacPeek's admin helper: Operation not permitted" the
+  first time. macOS answers that way when the helper is registered but still waits for an administrator's approval;
+  MacPeek now opens System Settings ▸ General ▸ Login Items and shows *Waiting for an administrator*.
 
 ## [2.5.0] - 2026-12-16
 ### Changed

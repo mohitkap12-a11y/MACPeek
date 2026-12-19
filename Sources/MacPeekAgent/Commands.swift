@@ -3,6 +3,7 @@ import Foundation
 import AgentServiceKit
 import RemoteAgent
 import RemoteCrypto
+import RemoteProtocol
 import PrivilegedOpsKit
 
 /// What each `macpeek-agent` command does on the Mac. Root checks happen in main.swift before any of this runs.
@@ -71,7 +72,9 @@ struct Commands {
         print("  Key   \(identity.publicIdentity.fingerprint)")
 
         let printer = PhasePrinter()
-        let flow = AccountJoinFlow(state: state, identity: identity, name: macName, source: "agent", http: URLSessionAccountHTTP()) { phase in
+        let facts = DeviceFacts(host: MacServices.agent, version: AgentBuild.version, settings: config.remoteSettings)
+        let flow = AccountJoinFlow(state: state, identity: identity, name: macName, source: "agent", facts: facts,
+                                   http: URLSessionAccountHTTP()) { phase in
             printer.show(phase)
         }
         let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())

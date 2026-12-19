@@ -136,8 +136,12 @@ public actor RelaySession {
             throw RelayEnd.protocolError
         }
         let answer = try RelayAuth.answer(nonce: nonce, by: identity)
+        // What runs here, for the account's admin view (docs/privacy.md): general facts only, see `DeviceFacts`.
+        let facts = DeviceFacts(host: handler.host, version: handler.agentVersion, settings: await state.settings,
+                                previewBuilds: UserDefaults.standard.bool(forKey: DeviceFacts.previewBuildsKey))
         try await socket.send(.text(RelayControl.encode([
             "type": "auth", "macKey": answer.macKey.base64EncodedString(), "signature": answer.signature.base64EncodedString(),
+            "info": facts.json,
         ])))
         while true {
             guard let message = try await socket.receive() else { throw RelayEnd.disconnected }

@@ -723,6 +723,10 @@ final class RelayTests: XCTestCase {
         let signature = try XCTUnwrap(Data(base64Encoded: try XCTUnwrap(auth["signature"] as? String)))
         XCTAssertEqual(macKey, harness.macIdentity.publicIdentity.signingKey)
         XCTAssertTrue(RelayAuth.isValid(signature: signature, macKey: macKey, nonce: "bm9uY2U="))
+        // What runs here goes with the answer, and nothing that names the Mac or its person.
+        let info = try XCTUnwrap(auth["info"] as? [String: Any])
+        XCTAssertEqual(Set(info.keys).subtracting(["chip"]), ["host", "version", "osVersion", "channel", "switches"])
+        XCTAssertEqual(info["host"] as? String, MacServices.app)
         await socket.push(control: ["type": "ready"])
 
         // A console says hello through the relay to a Mac in no account: the agent refuses on that stream only.
@@ -1281,4 +1285,24 @@ final class AgentTunnelTests: XCTestCase {
 private struct InstantInstaller: BatchInstalling {
     func check(_ items: [BatchItem]) async -> [BatchItemCheck] { items.map { BatchItemCheck(item: $0, verdict: .ready) } }
     func install(_ item: BatchItem, progress: @escaping @Sendable (Double?, String?) async -> Void) async -> BatchInstallResult { .done }
+}
+
+final class DeviceFactsTests: XCTestCase {
+    func testFactsAreGeneralOnly() {
+        var settings = RemoteSettings()
+        settings.allowActions = true
+        settings.tunnels = .sshOnly
+        let facts = DeviceFacts(host: MacServices.agent, version: "agent 2.6.0-beta.4", settings: settings,
+                                osVersion: "15.2", chipBrand: "Apple M2 Pro")
+        XCTAssertEqual(facts.version, "2.6.0-beta.4")
+        XCTAssertEqual(facts.channel, "beta")
+        XCTAssertEqual(facts.chip, "Apple M2 Pro")
+        XCTAssertEqual(facts.switches["actions"], true)
+        XCTAssertEqual(facts.switches["tunnels"], true)
+        XCTAssertEqual(facts.switches["anywhere"], settings.allowFromAnywhere)
+        XCTAssertEqual(Set(facts.json.keys), ["host", "version", "osVersion", "chip", "channel", "switches"])
+        XCTAssertEqual(DeviceFacts.chipFamily("Intel(R) Core(TM) i9-9880H CPU @ 2.30GHz"), "Intel")
+        XCTAssertNil(DeviceFacts.chipFamily("MacBookPro16,1"))
+        XCTAssertEqual(DeviceFacts(host: MacServices.app, version: "2.6.0", settings: settings, osVersion: "15.2", chipBrand: nil).channel, "stable")
+    }
 }

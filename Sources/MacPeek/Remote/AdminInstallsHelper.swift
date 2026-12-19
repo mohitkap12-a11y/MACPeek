@@ -36,9 +36,20 @@ enum AdminInstallsHelper {
         }
     }
 
-    /// Registers the helper; macOS asks an administrator to approve it. Throws when macOS refuses.
+    /// Registers the helper; macOS asks an administrator to approve it. Throws only when macOS really refused.
+    ///
+    /// For a daemon that still needs approval, `register()` throws "Operation not permitted" (EPERM) even though it did
+    /// register it: the helper is then listed in System Settings ▸ General ▸ Login Items, off, and `status` reads
+    /// `.requiresApproval`. That is the normal first step, not a failure, so it opens Login Items instead.
     static func turnOn() throws {
-        try service.register()
+        do {
+            try service.register()
+        } catch {
+            switch service.status {
+            case .requiresApproval, .enabled: break
+            default: throw error
+            }
+        }
         if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
     }
 

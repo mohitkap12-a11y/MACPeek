@@ -110,7 +110,7 @@ final class RemoteManagementController: ObservableObject {
                 try AdminInstallsHelper.turnOn()
             } catch {
                 adminHelperStatus = AdminInstallsHelper.status
-                self.error = "macOS did not register MacPeek's admin helper: \(error.localizedDescription)"
+                self.error = "macOS did not register MacPeek's admin helper: \(error.localizedDescription) Check that MacPeek is in Applications, then try again; System Settings ▸ General ▸ Login Items shows whether MacPeek may run in the background."
                 return
             }
         } else {
@@ -164,7 +164,10 @@ final class RemoteManagementController: ObservableObject {
     func startJoin() {
         guard isEnabled, let state, let identity else { return }
         joinWork?.cancel()
-        let flow = AccountJoinFlow(state: state, identity: identity, name: Self.deviceName, http: URLSessionAccountHTTP()) { [weak self] phase in
+        let facts = DeviceFacts(host: MacServices.app, version: Self.appVersion, settings: settings,
+                                previewBuilds: UserDefaults.standard.bool(forKey: DeviceFacts.previewBuildsKey))
+        let flow = AccountJoinFlow(state: state, identity: identity, name: Self.deviceName, facts: facts,
+                                   http: URLSessionAccountHTTP()) { [weak self] phase in
             let controller = self
             Task { @MainActor in controller?.joinChanged(phase) }
         }
