@@ -3,6 +3,10 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+
+## [2.6.0] - 2026-12-20
+CleanPeek, a low-disk alert, admin installs for MacPeek Remote batches and a sleep notice for its offline watch.
+
 ### Added
 - **CleanPeek: what can I delete safely to free up space?** A new Peek (next to DiskPeek) scans caches and logs,
   developer files (Xcode, simulators and runtimes, package-manager caches, stale `node_modules`/`.build`/`target`),
@@ -34,6 +38,14 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
   quiet while a Mac is only asleep, unless the watch includes sleep. macOS is held for at most a second while it is
   sent. Older relays ignore it. `RelayClient.willSleep()`, `RelaySession.sendSleep()` and `SystemSleepWatcher` in
   `RemoteAgent`.
+
+- **DiskPeek: Free up space…** on the startup-disk card opens CleanPeek. Settings ▸ Alerts has a switch and threshold
+  (5, 10, 20 or 50 GB) for the low-disk alert.
+
+### Changed
+- The alerts screen names the Peek an alert opens from the catalog, so every Peek gets its own **Open …** button.
+- `docs/architecture.md`: the non-goals now say MacPeek is not a "one-click optimizer" cleaner, rather than not a
+  cleaner at all.
 
 ### Fixed
 - **Allow admin installs** no longer says "macOS did not register MacPeek's admin helper: Operation not permitted" the
