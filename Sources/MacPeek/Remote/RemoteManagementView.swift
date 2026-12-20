@@ -32,6 +32,17 @@ struct RemoteManagementView: View {
                     Text("Lets your account's devices install Homebrew packages, Ollama models and container images on this Mac in batches. Installs run as you. Needs \"Allow actions\". Every install is recorded below.")
                         .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
                     AdminInstallsRows()
+                    Toggle("Allow runbooks", isOn: Binding(get: { remote.allowRunbooks }, set: remote.setAllowRunbooks))
+                        .disabled(!remote.allowActions && !remote.allowRunbooks)
+                    Text("Lets your account's devices run saved scripts on this Mac (MacPeek Remote Ultra). They run as you, without a terminal and without administrator rights, each with a time limit. A Mac only runs the exact script it was shown: each run is checked against its fingerprint and recorded below. Needs \"Allow actions\". Turning it off stops a runbook that is running.")
+                        .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
+                    if let running = remote.runningRunbook {
+                        HStack {
+                            Text("Running “\(running.name)” from \(running.startedBy)").font(.system(size: 11.5))
+                            Spacer()
+                            Button("Stop") { remote.stopRunbooks() }
+                        }
+                    }
                 }
                 if let membership = snapshot.membership {
                     accountSection(membership, snapshot: snapshot)

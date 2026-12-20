@@ -69,6 +69,7 @@ public actor AgentState {
         let wasEnabled = settings.isEnabled
         let wasAnywhere = settings.allowFromAnywhere
         let wasInstalls = settings.allowInstalls
+        let wasRunbooks = settings.allowRunbooks
         let oldTunnels = settings.tunnels
         settings = newSettings
         if !newSettings.isEnabled {
@@ -86,6 +87,10 @@ public actor AgentState {
         if wasInstalls != newSettings.allowInstalls {
             record(actor: Self.localActor, fingerprint: nil,
                    event: newSettings.allowInstalls ? "Turned Allow installs on" : "Turned Allow installs off", outcome: "Done")
+        }
+        if wasRunbooks != newSettings.allowRunbooks {
+            record(actor: Self.localActor, fingerprint: nil,
+                   event: newSettings.allowRunbooks ? "Turned Allow runbooks on" : "Turned Allow runbooks off", outcome: "Done")
         }
         if oldTunnels != newSettings.tunnels {
             record(actor: Self.localActor, fingerprint: nil, event: "Set Allow tunnels to \(Self.describe(newSettings.tunnels))", outcome: "Done")

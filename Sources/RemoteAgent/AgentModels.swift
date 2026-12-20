@@ -22,10 +22,15 @@ public struct RemoteSettings: Equatable, Codable, Sendable {
     /// bundled one (Settings ▸ Remote Management ▸ Allow admin installs, approved by an administrator in System Settings).
     /// Off by default and needs `allowInstalls` and `allowActions` too.
     public var allowAdminInstalls: Bool
+    /// "Allow runbooks": devices of the account (with View and act) may run saved scripts on this Mac (MacPeek Remote
+    /// Ultra). They run as the user MacPeek runs as, without a terminal or administrator rights, with a time limit, and
+    /// each run is logged with the script's fingerprint. Off by default and needs `allowActions` too.
+    public var allowRunbooks: Bool
 
     public init(isEnabled: Bool = false, allowActions: Bool = false, allowFromAnywhere: Bool = false, tunnels: TunnelPolicy = .off,
-                allowInstalls: Bool = false, allowAdminInstalls: Bool = false) {
+                allowInstalls: Bool = false, allowAdminInstalls: Bool = false, allowRunbooks: Bool = false) {
         self.isEnabled = isEnabled
+        self.allowRunbooks = allowRunbooks
         self.allowActions = allowActions
         self.allowFromAnywhere = allowFromAnywhere
         self.tunnels = tunnels
@@ -36,7 +41,12 @@ public struct RemoteSettings: Equatable, Codable, Sendable {
     /// Whether a console that may act may start batches with items that need administrator rights.
     public var adminInstallsEffective: Bool { allowActions && allowInstalls && allowAdminInstalls }
 
-    private enum CodingKeys: String, CodingKey { case isEnabled, allowActions, allowFromAnywhere, tunnels, allowInstalls, allowAdminInstalls }
+    /// Whether a console that may act may run runbooks.
+    public var runbooksEffective: Bool { allowActions && allowRunbooks }
+
+    private enum CodingKeys: String, CodingKey {
+        case isEnabled, allowActions, allowFromAnywhere, tunnels, allowInstalls, allowAdminInstalls, allowRunbooks
+    }
 
     // Settings saved before the relay existed have no allowFromAnywhere, before tunnels no tunnels, and before batches no
     // allowInstalls: all stay off.
@@ -48,6 +58,7 @@ public struct RemoteSettings: Equatable, Codable, Sendable {
         tunnels = try container.decodeIfPresent(TunnelPolicy.self, forKey: .tunnels) ?? .off
         allowInstalls = try container.decodeIfPresent(Bool.self, forKey: .allowInstalls) ?? false
         allowAdminInstalls = try container.decodeIfPresent(Bool.self, forKey: .allowAdminInstalls) ?? false
+        allowRunbooks = try container.decodeIfPresent(Bool.self, forKey: .allowRunbooks) ?? false
     }
 }
 

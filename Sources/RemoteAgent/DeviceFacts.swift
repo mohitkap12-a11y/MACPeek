@@ -29,6 +29,7 @@ public struct DeviceFacts: Equatable, Sendable {
         var switches = ["actions": settings.allowActions, "installs": settings.allowInstalls,
                         "tunnels": settings.tunnels.mode != .off, "anywhere": settings.allowFromAnywhere]
         switches["adminInstalls"] = settings.allowAdminInstalls
+        switches["runbooks"] = settings.allowRunbooks
         self.switches = switches
     }
 

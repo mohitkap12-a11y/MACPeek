@@ -208,6 +208,45 @@ item's outcome (done, skipped with the reason, failed, cancelled), are in the ac
 from Homebrew, Ollama's registry or the image registry directly, on every route: the relay carries only the requests
 and answers.
 
+## Runbooks
+
+**Allow runbooks** (Settings ▸ Remote Management ▸ Permissions, or `sudo macpeek-agent set runbooks on`) lets devices of
+the account with View and act run saved scripts on the Mac. It is off by default and needs **Allow actions** too. Runbooks
+are a MacPeek Remote **Ultra** feature: the console only offers them on Ultra, on the local network and through the
+relay alike.
+
+How a script runs (`RunbookKit`):
+
+- With `/bin/zsh -c` or `/bin/bash -c`, as the person MacPeek runs as (for `macpeek-agent`, the admin who installed it),
+  **never with administrator rights**: there is no terminal, standard input is `/dev/null`, so `sudo` cannot ask for a
+  password and fails at once.
+- In its own process group, from the user's home folder, with `PATH` set to
+  `/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:/usr/local/sbin:/usr/bin:/bin:/usr/sbin:/sbin`, `TERM=dumb`,
+  `HOMEBREW_NO_AUTO_UPDATE=1`, `NONINTERACTIVE=1` and `MACPEEK_RUNBOOK` (its name). On macOS no other file MacPeek has
+  open is passed on (`POSIX_SPAWN_CLOEXEC_DEFAULT`), so a script never reaches the agent's connections.
+- With a time limit of 1 second to 15 minutes (60 s by default). At the limit, or on Stop, the whole group gets SIGTERM,
+  then SIGKILL 3 seconds later; what the script left running in the background is ended when it exits.
+- Standard output and error share one pipe, so lines stay in order. The Mac keeps the first 64 KB and the last
+  960 KB (1 MB in all) and says how much was left out.
+- One at a time, in the order they arrive, at most 20 waiting. The Mac keeps its last 30 runs.
+
+Before anything runs the Mac checks the request (`RunbookValidation`): a name, a script of at most 64 KB without NUL
+characters, a time limit in range, and that the SHA-256 the console sent is the SHA-256 of the script it sent. The
+console shows that fingerprint when the person confirms the run with Touch ID, so the Mac runs exactly what they saw.
+
+| Operation | Kind | Body → answer |
+|---|---|---|
+| `runbook.start` | action | `RunbookRequest { id, runbookID, name, shell, script, sha256, timeout }` → `RunbookStatus`. Answers at once; starting the same id again returns the run already known |
+| `runbook.status` | read | `RunbookStatusRequest { id?, includeOutput }` → `[RunbookStatus]`. Without `includeOutput` each run carries only its last 12 lines (`outputTail`), so following a run through the relay sends little |
+| `runbook.cancel` | action | `RunbookStatusRequest { id }` → `[RunbookStatus]`. Needs View and act, not the switches, so a run can always be stopped |
+
+Every run is in the activity log, attributed to the device: `Run runbook “Mac summary” (4f1c…9a07)` with how it ended
+(`Exit 0 in 2.1 s`, `Timed out after 60 s`, `Stopped: …`), and refusals with their reason. While one runs, MacPeek's
+menu-bar menu shows its name and who sent it, with **Stop Runbook**, and Settings shows it with **Stop**. Turning
+**Allow runbooks**, **Allow actions** or Remote management off stops it at once. A refusal because the switch is off is
+`actionsDisabled` with "Runbooks are turned off on this Mac."; `agent.capabilities` carries `runbooksAllowed` and the
+`runbook.v1` feature, and `services.allowRunbooks`.
+
 ## Activity log
 `~/Library/Application Support/MacPeek/Remote/activity-log.json` (mode 0600), newest 500 entries. Each entry stores the
 SHA-256 of its fields and the previous entry's hash, so an edited, removed or reordered entry is shown as tampered. It

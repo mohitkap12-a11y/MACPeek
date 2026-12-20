@@ -224,6 +224,11 @@ struct Commands {
         let line = config.describe(role: nil).first { $0.0 == key.rawValue }
         print("\(key.rawValue) = \(line?.1 ?? value)" + (isLoaded ? "" : "  (applies when the agent starts)"))
         if key == .installs, config.allowInstalls, !config.allowActions { print("Note: installs also need actions on: sudo macpeek-agent set actions on") }
+        if key == .runbooks, config.allowRunbooks {
+            print("Runbooks from the account's devices now run here as \(config.user ?? "the agent's user"), without a terminal or admin rights,")
+            print("each with a time limit and logged with its fingerprint (macpeek-agent log).")
+            if !config.allowActions { print("Note: runbooks also need actions on: sudo macpeek-agent set actions on") }
+        }
         return 0
     }
 

@@ -18,6 +18,7 @@ import SensorsKit
 import BatchKit
 import UpdatePeekKit
 import CleanPeekKit
+import RunbookKit
 
 /// Where the agent's answers come from. `system()` uses the same readers as MacPeek's own utilities; tests pass fakes.
 public struct AgentReaders: Sendable {
@@ -235,9 +236,13 @@ public struct RequestHandler: Sendable {
     let tunnelDialer: TunnelDialing
     /// Installs batches (`batch.*`), one at a time, shared by every console.
     let batches: BatchRunner
+    /// Runs runbooks (`runbook.*`), one at a time, shared by every console.
+    public let runbooks: RunbookRunner
 
     public init(readers: AgentReaders, actions: AgentActions, agentVersion: String, host: String = MacServices.app,
-                tunnelDialer: TunnelDialing = RequestHandler.systemTunnelDialer, batches: BatchRunner = BatchRunner()) {
+                tunnelDialer: TunnelDialing = RequestHandler.systemTunnelDialer, batches: BatchRunner = BatchRunner(),
+                runbooks: RunbookRunner = RunbookRunner()) {
+        self.runbooks = runbooks
         self.readers = readers
         self.actions = actions
         self.agentVersion = agentVersion
@@ -284,7 +289,7 @@ public struct RequestHandler: Sendable {
         return MacServices(host: host, allowActions: settings.allowActions, allowInstalls: settings.allowInstalls,
                            allowFromAnywhere: settings.allowFromAnywhere, tunnels: settings.tunnels,
                            remoteLogin: readers.remoteLogin(), history: extras?.history, alerts: extras?.alerts,
-                           allowAdminInstalls: settings.allowAdminInstalls)
+                           allowAdminInstalls: settings.allowAdminInstalls, allowRunbooks: settings.allowRunbooks)
     }
 
     private func read(_ request: Envelope, console: PairedConsole, settings: RemoteSettings) async throws -> Envelope {
@@ -299,7 +304,8 @@ public struct RequestHandler: Sendable {
                                                      installsAllowed: settings.allowActions && settings.allowInstalls && console.role.mayAct,
                                                      features: RemoteFeature.all,
                                                      services: await services(settings),
-                                                     adminInstallsAllowed: settings.adminInstallsEffective && console.role.mayAct))
+                                                     adminInstallsAllowed: settings.adminInstallsEffective && console.role.mayAct,
+                                                     runbooksAllowed: settings.runbooksEffective && console.role.mayAct))
         case .deviceInfo: return try request.response(readers.device())
         case .cpuTopology: return try request.response(readers.cpuTopology())
         case .cpuSnapshot: return try request.response(try readers.cpuSnapshot())
@@ -353,6 +359,9 @@ public struct RequestHandler: Sendable {
         case .batchStatus:
             let body = try request.body(BatchStatusRequest.self)
             return try request.response(await batches.status(id: body.id))
+        case .runbookStatus:
+            let body = try request.body(RunbookStatusRequest.self)
+            return try request.response(await runbooks.status(id: body.id, includeOutput: body.includeOutput && body.id != nil))
         case .processOrigin, .processOpenFiles:
             let body = try request.body(ProcessRequest.self)
             // Answer only about the process the console saw: the PID must still belong to it (same start time).
@@ -493,6 +502,35 @@ public struct RequestHandler: Sendable {
                     return (request.failure(RemoteError(.unavailable, "This Mac has no batch with that id.")), nil)
                 }
                 return (try request.response([status]), ActionRecord(event: event, outcome: "Done"))
+            case .runbookStart:
+                let body = try request.body(RunbookRequest.self)
+                event = RunbookRunner.event(for: RunbookStatus(request: body, startedBy: console.identity.name, createdAt: Date()))
+                if let refusal = refusal(console: console, settings: settings) ?? runbookRefusal(settings) {
+                    return (request.failure(refusal), ActionRecord(event: event, outcome: "Refused: \(refusal.message)"))
+                }
+                if let problem = RunbookValidation.problem(with: body) {
+                    return (request.failure(RemoteError(.invalidPayload, problem)), ActionRecord(event: event, outcome: "Refused: \(problem)"))
+                }
+                switch await runbooks.start(body, by: console.identity.name, log: log) {
+                case .success(let status):
+                    return (try request.response(status), nil)
+                case .failure(let refusal):
+                    return (request.failure(RemoteError(.unavailable, refusal.message)), ActionRecord(event: event, outcome: "Refused: \(refusal.message)"))
+                }
+            case .runbookCancel:
+                let body = try request.body(RunbookStatusRequest.self)
+                guard let id = body.id else { throw RemoteError(.invalidPayload, "Say which runbook to stop.") }
+                let known = await runbooks.status(id: id).first
+                event = "Stop runbook “\(known?.name ?? id)”"
+                // Stopping needs only View and act: a run should always be stoppable, even after runbooks were turned off.
+                guard console.role.mayAct else {
+                    let error = RemoteError(.notPermitted, "This device has view-only access to this Mac.")
+                    return (request.failure(error), ActionRecord(event: event, outcome: "Refused: \(error.message)"))
+                }
+                guard let status = await runbooks.cancel(id: id, reason: "Stopped from \(console.identity.name).") else {
+                    return (request.failure(RemoteError(.unavailable, "This Mac has no runbook run with that id.")), nil)
+                }
+                return (try request.response([status]), ActionRecord(event: event, outcome: "Done"))
             default:
                 return (request.failure(RemoteError(.unknownOperation, "This Mac does not know \(request.operation.rawValue).")), nil)
             }
@@ -507,6 +545,16 @@ public struct RequestHandler: Sendable {
         guard console.role.mayAct else { return RemoteError(.notPermitted, "This device has view-only access to this Mac.") }
         guard settings.allowActions else { return RemoteError(.actionsDisabled, "Actions are turned off on this Mac.") }
         return nil
+    }
+
+    /// Runbooks need "Allow runbooks" on top of "Allow actions". Older consoles know only `actionsDisabled`.
+    private func runbookRefusal(_ settings: RemoteSettings) -> RemoteError? {
+        settings.allowRunbooks ? nil : RemoteError(.actionsDisabled, "Runbooks are turned off on this Mac.")
+    }
+
+    /// Stops every runbook waiting or running, when "Allow runbooks", actions or Remote management are turned off.
+    public func stopRunbooks(reason: String) async {
+        await runbooks.cancelAll(reason: reason)
     }
 
     /// Installing needs "Allow installs" on top of "Allow actions". Older consoles know only `actionsDisabled`.

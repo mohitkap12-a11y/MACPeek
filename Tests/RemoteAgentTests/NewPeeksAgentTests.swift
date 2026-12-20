@@ -94,7 +94,7 @@ final class NewPeeksAgentTests: XCTestCase {
         XCTAssertFalse(capabilities.actionsAllowed)
         XCTAssertEqual(capabilities.services, MacServices(host: "agent", allowActions: true, allowInstalls: false, allowFromAnywhere: true,
                                                           tunnels: .sshOnly, remoteLogin: true, history: true, alerts: false,
-                                                          allowAdminInstalls: false))
+                                                          allowAdminInstalls: false, allowRunbooks: false))
         XCTAssertTrue(capabilities.services?.isAgent ?? false)
         // The app is the default host, without history and alerts switches unless it reads them.
         let app = try await handler(Calls()).handle(.request(.capabilities), from: console(.viewOnly), settings: allowed)

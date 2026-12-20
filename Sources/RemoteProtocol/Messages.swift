@@ -8,6 +8,7 @@ import BatchKit
 import ModelPeekKit
 import UpdatePeekKit
 import CleanPeekKit
+import RunbookKit
 
 /// What a MacPeek Remote console and a Mac's agent say to each other. Version 2 (accounts) only adds: the envelope
 /// stays at version 1, so older consoles and agents keep talking, and an agent that speaks version 2 lists the
@@ -111,15 +112,22 @@ public struct Operation: RawRepresentable, Hashable, Codable, Sendable, Expressi
     /// Removes items of the latest scan. Body: `CleanRequest`; answer: `CleanRunResponse`. The Mac checks every item again
     /// and refuses a list from an older scan.
     public static let cleanRun: Operation = "clean.run"
+    /// Runs a saved script (MacPeek Remote Ultra). Body: `RunbookRequest`; answers at once with its `RunbookStatus`. Gated
+    /// by "Allow actions" and "Allow runbooks". MacPeek 2.7 and later.
+    public static let runbookStart: Operation = "runbook.start"
+    /// The runbooks this Mac ran recently, or one of them. Body: `RunbookStatusRequest`; answer: `[RunbookStatus]`.
+    public static let runbookStatus: Operation = "runbook.status"
+    /// Stops a runbook. Body: `RunbookStatusRequest` with an id; answer: `[RunbookStatus]`.
+    public static let runbookCancel: Operation = "runbook.cancel"
 
     public static let reads: [Operation] = [.capabilities, .deviceInfo, .cpuTopology, .cpuSnapshot, .memoryStats, .processUsage,
                                             .diskVolumes, .networkCounters, .networkSnapshot, .ports, .processes, .sleep,
                                             .dnsConfiguration, .dnsProbe, .networkExtras, .dnsOverrides, .bluetooth,
                                             .processOrigin, .processOpenFiles, .containers, .images, .gpu, .models, .modelLibrary, .diskIO,
                                             .sensors, .vitalsHistory, .alerts, .batchPreflight, .batchStatus, .updates,
-                                            .cleanReport, .cleanHistory]
+                                            .cleanReport, .cleanHistory, .runbookStatus]
     public static let actions: [Operation] = [.freePort, .quitProcess, .containerAction, .imageRemove, .containerRun,
-                                              .batchStart, .batchCancel, .modelAction, .cleanRun]
+                                              .batchStart, .batchCancel, .modelAction, .cleanRun, .runbookStart, .runbookCancel]
     /// Account operations: answered by the agent itself, not gated by "Allow actions".
     public static let workspace: [Operation] = [.workspaceStatus, .workspaceRevocations]
     /// Answered by the connection itself, which becomes the tunnel; gated by "Allow tunnels", not "Allow actions".
@@ -219,11 +227,16 @@ public struct Capabilities: Equatable, Codable, Sendable {
     /// What runs on the Mac (MacPeek.app or macpeek-agent) and what its person allows, whatever this console's own role,
     /// for the console's Services list. Nil from a MacPeek before 2.1.
     public let services: MacServices?
+    /// Whether this console may run runbooks right now: it may act, and the person at the Mac allows actions and
+    /// runbooks. Nil from a MacPeek before 2.7.
+    public let runbooksAllowed: Bool?
 
     public init(protocolVersion: Int = RemoteProtocolVersion.current, agentVersion: String, device: DeviceInfo,
                 operations: [Operation], actionsAllowed: Bool, tunnels: TunnelPolicy? = nil, installsAllowed: Bool? = nil,
-                features: [String]? = nil, services: MacServices? = nil, adminInstallsAllowed: Bool? = nil) {
+                features: [String]? = nil, services: MacServices? = nil, adminInstallsAllowed: Bool? = nil,
+                runbooksAllowed: Bool? = nil) {
         self.protocolVersion = protocolVersion
+        self.runbooksAllowed = runbooksAllowed
         self.adminInstallsAllowed = adminInstallsAllowed
         self.agentVersion = agentVersion
         self.device = device
@@ -257,13 +270,17 @@ public struct MacServices: Equatable, Codable, Sendable {
     /// Whether the Mac keeps vitals history and raises alerts. Nil when the host has no such switch.
     public var history: Bool?
     public var alerts: Bool?
+    /// "Allow runbooks". Nil from a MacPeek before 2.7.
+    public var allowRunbooks: Bool?
 
     public static let app = "app"
     public static let agent = "agent"
 
     public init(host: String, allowActions: Bool, allowInstalls: Bool, allowFromAnywhere: Bool, tunnels: TunnelPolicy,
-                remoteLogin: Bool? = nil, history: Bool? = nil, alerts: Bool? = nil, allowAdminInstalls: Bool? = nil) {
+                remoteLogin: Bool? = nil, history: Bool? = nil, alerts: Bool? = nil, allowAdminInstalls: Bool? = nil,
+                allowRunbooks: Bool? = nil) {
         self.host = host
+        self.allowRunbooks = allowRunbooks
         self.allowAdminInstalls = allowAdminInstalls
         self.allowActions = allowActions
         self.allowInstalls = allowInstalls
@@ -281,8 +298,10 @@ public struct MacServices: Equatable, Codable, Sendable {
 public enum RemoteFeature {
     /// Version 2 device certificates: a kind (console or assistant), an access cap and a Mac scope, all enforced here.
     public static let deviceV2 = "device.v2"
+    /// Runbooks: `runbook.start`, `runbook.status` and `runbook.cancel`, with the fingerprint check.
+    public static let runbooksV1 = "runbook.v1"
     /// Everything this MacPeek understands.
-    public static let all = [deviceV2]
+    public static let all = [deviceV2, runbooksV1]
 }
 
 /// What the person at the Mac lets tunnels reach ("Allow tunnels"): nothing (the default), its SSH server only, SSH and

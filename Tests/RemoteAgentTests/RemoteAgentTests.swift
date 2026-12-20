@@ -7,6 +7,7 @@ import DNSPeekKit
 import RemoteCrypto
 import RemoteProtocol
 @testable import RemoteAgent
+import RunbookKit
 import BatchKit
 
 // MARK: Fakes
@@ -93,6 +94,15 @@ private func unwrapped<Value>(_ value: Value?, file: StaticString = #filePath, l
 
 // MARK: Harness
 
+/// Echoes the script as its output, without running it.
+private struct EchoExecutor: ScriptExecuting {
+    func run(_ request: RunbookRequest, output: @escaping @Sendable (Data) async -> Void,
+             isCancelled: @escaping @Sendable () async -> Bool) async -> ScriptEnd {
+        await output(Data((request.script + "\n").utf8))
+        return .exited(0)
+    }
+}
+
 private final class Harness {
     let store = MemoryStore()
     let state: AgentState
@@ -101,10 +111,11 @@ private final class Harness {
     let macIdentity = DeviceIdentity(name: "Studio")
 
     init(settings: RemoteSettings = RemoteSettings(isEnabled: true, allowActions: true),
-         tunnelDialer: TunnelDialing = UnavailableTunnelDialer(), batches: BatchRunner = BatchRunner(installer: InstantInstaller())) {
+         tunnelDialer: TunnelDialing = UnavailableTunnelDialer(), batches: BatchRunner = BatchRunner(installer: InstantInstaller()),
+         runbooks: RunbookRunner = RunbookRunner(executor: EchoExecutor())) {
         state = AgentState(identity: macIdentity, store: store, settings: settings)
         handler = RequestHandler(readers: readers(), actions: actions(counter), agentVersion: "0.3.0", tunnelDialer: tunnelDialer,
-                                 batches: batches)
+                                 batches: batches, runbooks: runbooks)
     }
 
     func connect(allowsTunnels: Bool = true, viaRelay: Bool = false) async -> (AgentConnection, Outbox) {
@@ -389,6 +400,65 @@ final class AgentSessionTests: XCTestCase {
         let events = await allowed.state.log.entries.suffix(2).map { "\($0.actor): \($0.event) → \($0.outcome)" }
         XCTAssertEqual(events, ["Laptop: Start batch “Dev box” (1 item) → Started",
                                 "Laptop: Install Homebrew uv (batch “Dev box”) → Done"])
+    }
+
+    func testRunbooksNeedTheRoleBothSwitchesAndTheirFingerprint() async throws {
+        let request = RunbookRequest(id: "run-1", runbookID: "rb-1", name: "Mac summary", shell: .zsh, script: "sw_vers", timeout: 60)
+        let start = try Envelope.request(.runbookStart, body: request)
+
+        // Off by default, even with actions on.
+        let off = Harness(), offAccount = Account()
+        try await join(off, offAccount)
+        let offDevice = try await accountDevice(off, offAccount)
+        let capabilities = try unwrapped(try await offDevice.send(.request(.capabilities))).body(Capabilities.self)
+        XCTAssertEqual(capabilities.runbooksAllowed, false)
+        XCTAssertEqual(capabilities.services?.allowRunbooks, false)
+        XCTAssertTrue(capabilities.operations.contains(.runbookStart))
+        XCTAssertTrue(capabilities.features?.contains(RemoteFeature.runbooksV1) ?? false)
+        let refused = try unwrapped(try await offDevice.send(start)).body(RemoteError.self)
+        XCTAssertEqual(refused.code, .actionsDisabled)
+        XCTAssertEqual(refused.message, "Runbooks are turned off on this Mac.")
+        let refusedLog = await off.state.log.entries.last
+        XCTAssertEqual(refusedLog?.outcome, "Refused: Runbooks are turned off on this Mac.")
+
+        // A view-only device never runs one.
+        let viewOnly = Harness(settings: RemoteSettings(isEnabled: true, allowActions: true, allowRunbooks: true)), viewAccount = Account()
+        try await join(viewOnly, viewAccount, roleCap: .viewOnly)
+        let viewer = try await accountDevice(viewOnly, viewAccount)
+        let viewerCode = try unwrapped(try await viewer.send(start)).body(RemoteError.self).code
+        XCTAssertEqual(viewerCode, .notPermitted)
+
+        let runner = RunbookRunner(executor: EchoExecutor())
+        let allowed = Harness(settings: RemoteSettings(isEnabled: true, allowActions: true, allowRunbooks: true), runbooks: runner)
+        let allowedAccount = Account()
+        try await join(allowed, allowedAccount)
+        let device = try await accountDevice(allowed, allowedAccount)
+        let allowedCapabilities = try unwrapped(try await device.send(.request(.capabilities))).body(Capabilities.self)
+        XCTAssertEqual(allowedCapabilities.runbooksAllowed, true)
+
+        // A script that doesn't match its fingerprint is refused.
+        let tampered = RunbookRequest(id: "run-2", runbookID: "rb-1", name: "Mac summary", shell: .zsh, script: "rm -rf ~",
+                                      sha256: RunbookFingerprint.of("sw_vers"), timeout: 60)
+        let tamperedError = try unwrapped(try await device.send(try Envelope.request(.runbookStart, body: tampered))).body(RemoteError.self)
+        XCTAssertEqual(tamperedError.code, .invalidPayload)
+
+        let started = try unwrapped(try await device.send(start)).body(RunbookStatus.self)
+        XCTAssertEqual(started.id, "run-1")
+        XCTAssertEqual(started.startedBy, "Laptop")
+        await runner.idle()
+        let listed = try unwrapped(try await device.send(try Envelope.request(.runbookStatus, body: RunbookStatusRequest())))
+            .body([RunbookStatus].self)
+        XCTAssertEqual(listed.first?.phase, .finished)
+        XCTAssertNil(listed.first?.output)
+        let full = try unwrapped(try await device.send(try Envelope.request(.runbookStatus, body: RunbookStatusRequest(id: "run-1", includeOutput: true))))
+            .body([RunbookStatus].self)
+        XCTAssertEqual(full.first?.output, "sw_vers\n")
+
+        try await eventually("the run is logged") { await allowed.state.log.entries.last?.event.hasPrefix("Run runbook") == true }
+        let entry = await allowed.state.log.entries.last
+        XCTAssertEqual(entry?.actor, "Laptop")
+        XCTAssertEqual(entry?.event, "Run runbook “Mac summary” (\(RunbookFingerprint.short(request.sha256)))")
+        XCTAssertTrue(entry?.outcome.hasPrefix("Exit 0") ?? false)
     }
 
     func testMacOSUpdatesNeedAdminInstalls() async throws {
