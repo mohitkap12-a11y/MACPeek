@@ -169,6 +169,7 @@ public actor CleanMonitor {
         history = Array(history.prefix(CleanLogStore.limit))
         log?.append(run)
         if var latest {
+            // A partly removed item stays listed, so what is left can be cleaned again once its cause is fixed.
             let removed = Set(run.results.filter { $0.outcome == .deleted || $0.outcome == .trashed }.map(\.itemID))
             latest.items.removeAll { removed.contains($0.id) }
             latest.lastRun = run

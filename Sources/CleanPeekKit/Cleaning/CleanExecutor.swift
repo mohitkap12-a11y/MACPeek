@@ -95,27 +95,22 @@ public struct CleanExecutor: Sendable {
                 try fm.removeItem(atPath: path)
                 return result(item, .deleted)
             } catch {
-                let left = FileSizer.measure(path).bytes
-                let freed = item.sizeBytes > left ? item.sizeBytes - left : 0
-                return result(item, freed > 0 ? .deleted : .failed, "Some files could not be removed: \(error.localizedDescription)", size: freed)
+                return leftBehind(item, path: path, failures: nil, error: error)
             }
         case .deleteContents, .emptyTrash:
             guard let path = item.path else { return result(item, .failed, "It has no path.") }
             var failures = 0
-            var lastError: String?
+            var lastError: Error?
             for name in FileSizer.children(path) ?? [] {
                 if Task.isCancelled { break }
                 let child = (path as NSString).appendingPathComponent(name)
                 do { try fm.removeItem(atPath: child) } catch {
                     failures += 1
-                    lastError = error.localizedDescription
+                    lastError = error
                 }
             }
-            guard failures > 0 else { return result(item, .deleted) }
-            let left = FileSizer.measure(path).bytes
-            let freed = item.sizeBytes > left ? item.sizeBytes - left : 0
-            let message = "\(failures) \(failures == 1 ? "item was" : "items were") in use or protected and stayed (\(lastError ?? "")). Quit the app and clean again."
-            return result(item, freed > 0 ? .deleted : .failed, message, size: freed)
+            guard let lastError else { return result(item, .deleted) }
+            return leftBehind(item, path: path, failures: failures, error: lastError)
         case .trash:
             var moved = 0
             var lastError: String?
@@ -137,6 +132,57 @@ public struct CleanExecutor: Sendable {
         case .openPeek, .infoOnly:
             return result(item, .skipped, "CleanPeek doesn't remove this itself.")
         }
+    }
+
+    /// A removal that left files behind: `partial` when some space came back, `failed` when none did, with why they
+    /// stayed. `failures` is how many of the folder's entries stayed, when it was emptied entry by entry.
+    private func leftBehind(_ item: CleanItem, path: String, failures: Int?, error: Error) -> CleanItemResult {
+        let left = FileSizer.measure(path).bytes
+        let freed = item.sizeBytes > left ? item.sizeBytes - left : 0
+        let outcome: CleanItemResult.Outcome = freed == 0 ? .failed : left == 0 ? .deleted : .partial
+        let message = Self.leftBehindMessage(path: path, failures: failures, error: error, foreignOwned: Self.foreignOwned(in: path))
+        return result(item, outcome, message, size: freed)
+    }
+
+    /// Why files stayed, and what to do. Files another account owns (most often left by a command run with sudo) are
+    /// named as the cause, since CleanPeek never uses administrator rights; quitting an app would not help with them.
+    static func leftBehindMessage(path: String, failures: Int?, error: Error, foreignOwned: Bool) -> String {
+        let what = failures.map { "\($0) \($0 == 1 ? "item" : "items") in this folder" } ?? "Some files"
+        let quoted = "\"" + path.replacingOccurrences(of: "\"", with: "\\\"") + "\""
+        if foreignOwned {
+            return "\(what) stayed because another user account owns them, often from a command run with sudo. "
+                + "CleanPeek doesn't use administrator rights. Make them yours again in Terminal with "
+                + "sudo chown -R \"$USER\" \(quoted), then clean again."
+        }
+        if isPermissionError(error) {
+            return "\(what) stayed because macOS didn't allow removing them (\(error.localizedDescription)). "
+                + "They may be locked or protected by macOS."
+        }
+        return "\(what) stayed (\(error.localizedDescription)). If an app is using them, quit it and clean again."
+    }
+
+    static func isPermissionError(_ error: Error) -> Bool {
+        let error = error as NSError
+        if error.domain == NSCocoaErrorDomain, [NSFileWriteNoPermissionError, NSFileReadNoPermissionError].contains(error.code) {
+            return true
+        }
+        if error.domain == NSPOSIXErrorDomain, [Int(EACCES), Int(EPERM)].contains(error.code) { return true }
+        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? Error { return isPermissionError(underlying) }
+        return false
+    }
+
+    /// Whether anything at or under `path` belongs to another user. Symbolic links are not followed.
+    static func foreignOwned(in path: String, uid: uid_t = getuid()) -> Bool {
+        func owner(_ path: String) -> uid_t? {
+            var info = stat()
+            return lstat(path, &info) == 0 ? info.st_uid : nil
+        }
+        if let first = owner(path), first != uid { return true }
+        guard let walk = FileManager.default.enumerator(atPath: path) else { return false }
+        while let relative = walk.nextObject() as? String {
+            if let found = owner((path as NSString).appendingPathComponent(relative)), found != uid { return true }
+        }
+        return false
     }
 
     private func simctl(_ arguments: [String], item: CleanItem) async -> CleanItemResult {

@@ -4,6 +4,15 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Fixed
+- **CleanPeek no longer says an item was deleted when most of it stayed.** An item that only partly went is now
+  `partial` ("1 only partly removed"), counts only the space it freed, and stays in the list so the rest can be
+  cleaned later. MacPeek Remote consoles from before this version show it as not removed.
+- **Why files stayed, instead of "Quit the app and clean again".** When files belong to another user account (often
+  left by a command run with sudo, as in an npm cache), CleanPeek says so and gives the `chown` command that makes them
+  yours again; it never uses administrator rights itself. Files macOS won't let anyone remove are named as locked or
+  protected. Only other errors suggest quitting an app.
+
 ## [2.6.1] - 2026-12-20
 CleanPeek finishes every scan, even with nobody at the Mac; a Permissions list in Settings.
 
