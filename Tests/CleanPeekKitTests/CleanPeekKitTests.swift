@@ -206,6 +206,7 @@ final class CleanPeekKitTests: XCTestCase {
     /// When files stay behind, the item is `partial` (not `deleted`), counts only what was freed, stays in the list,
     /// and says why instead of asking to quit an app.
     func testCleanThatLeavesFilesBehindIsPartial() async throws {
+        try XCTSkipIf(getuid() == 0, "root removes files from read-only folders, so nothing stays behind")
         let gone = try file(".npm/_cacache/tmp/blob", bytes: 100_000)
         let stuck = try file(".npm/_cacache/index-v5/c1/entry", bytes: 400_000)
         let locked = (stuck as NSString).deletingLastPathComponent
@@ -231,6 +232,7 @@ final class CleanPeekKitTests: XCTestCase {
     }
 
     func testFilesStuckForNothingFreedFail() async throws {
+        try XCTSkipIf(getuid() == 0, "root removes files from read-only folders, so nothing stays behind")
         let stuck = try file("Library/Caches/com.example.Locked/data/blob", bytes: 300_000)
         let locked = (stuck as NSString).deletingLastPathComponent
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked)
