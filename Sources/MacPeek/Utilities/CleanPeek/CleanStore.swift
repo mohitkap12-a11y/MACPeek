@@ -113,7 +113,7 @@ final class CleanStore: ObservableObject {
                 let run = try await monitor.clean(request, requestedBy: "You")
                 lastRun = run
                 Log.cleanPeek.info("clean: \(run.summary, privacy: .public)")
-                show(Banner(kind: run.failedCount == 0 ? .success : .error, text: Self.text(for: run)))
+                show(Banner(kind: run.isComplete ? .success : .error, text: Self.text(for: run)))
             } catch {
                 show(Banner(kind: .error, text: error.localizedDescription))
             }

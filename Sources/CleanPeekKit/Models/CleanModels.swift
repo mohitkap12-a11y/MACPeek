@@ -363,7 +363,9 @@ public struct CleanReportRequest: Equatable, Codable, Sendable {
 /// How one item went.
 public struct CleanItemResult: Equatable, Codable, Sendable, Identifiable {
     public enum Outcome: String, Codable, Sendable {
-        case deleted, trashed, failed, skipped
+        /// `partial`: some of it was deleted and the rest stayed; `sizeBytes` is what was freed, `message` says why the
+        /// rest stayed. Consoles from before 2.6.2 read it as `failed`.
+        case deleted, trashed, partial, failed, skipped
 
         public init(from decoder: Decoder) throws {
             let raw = try decoder.singleValueContainer().decode(String.self)
@@ -419,9 +421,13 @@ public struct CleanRun: Identifiable, Equatable, Codable, Sendable {
         self.availableAfter = availableAfter
     }
 
-    public var deletedBytes: UInt64 { results.filter { $0.outcome == .deleted }.reduce(0) { $0 + $1.sizeBytes } }
+    public var deletedBytes: UInt64 { results.filter { $0.outcome == .deleted || $0.outcome == .partial }.reduce(0) { $0 + $1.sizeBytes } }
     public var trashedBytes: UInt64 { results.filter { $0.outcome == .trashed }.reduce(0) { $0 + $1.sizeBytes } }
     public var failedCount: Int { results.filter { $0.outcome == .failed || $0.outcome == .skipped }.count }
+    /// Items only partly removed: some of each stayed.
+    public var partialCount: Int { results.filter { $0.outcome == .partial }.count }
+    /// Every item went in full.
+    public var isComplete: Bool { failedCount == 0 && partialCount == 0 }
     /// What the volume says came back, when both readings exist; otherwise the deleted items' sizes.
     public var freedBytes: UInt64 {
         if let before = availableBefore, let after = availableAfter, after > before { return after - before }
@@ -432,6 +438,7 @@ public struct CleanRun: Identifiable, Equatable, Codable, Sendable {
         var parts: [String] = []
         if deletedBytes > 0 { parts.append("deleted \(CleanBytes.text(deletedBytes))") }
         if trashedBytes > 0 { parts.append("moved \(CleanBytes.text(trashedBytes)) to the Trash") }
+        if partialCount > 0 { parts.append("\(partialCount) only partly removed") }
         if failedCount > 0 { parts.append("\(failedCount) not removed") }
         if parts.isEmpty { return "Nothing was removed" }
         let text = parts.joined(separator: ", ")

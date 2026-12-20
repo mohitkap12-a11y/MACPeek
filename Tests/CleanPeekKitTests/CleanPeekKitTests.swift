@@ -203,6 +203,81 @@ final class CleanPeekKitTests: XCTestCase {
         XCTAssertEqual(after.lastRun?.id, run.id)
     }
 
+    /// When files stay behind, the item is `partial` (not `deleted`), counts only what was freed, stays in the list,
+    /// and says why instead of asking to quit an app.
+    func testCleanThatLeavesFilesBehindIsPartial() async throws {
+        try XCTSkipIf(getuid() == 0, "root removes files from read-only folders, so nothing stays behind")
+        let gone = try file(".npm/_cacache/tmp/blob", bytes: 100_000)
+        let stuck = try file(".npm/_cacache/index-v5/c1/entry", bytes: 400_000)
+        let locked = (stuck as NSString).deletingLastPathComponent
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
+        let folder = home + "/.npm/_cacache"
+        let item = CleanItem(category: .developer, rule: "cache.npm", title: "npm cache", detail: "", path: folder,
+                             sizeBytes: 500_000, safety: .safe, method: .deleteContents)
+
+        let run = await CleanExecutor(environment: environment()).clean([item], requestedBy: "Test")
+        let result = try XCTUnwrap(run.results.first)
+        XCTAssertEqual(result.outcome, .partial)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: gone))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: stuck))
+        XCTAssertLessThan(result.sizeBytes, 500_000, "only what was freed counts")
+        XCTAssertEqual(run.deletedBytes, result.sizeBytes)
+        XCTAssertEqual(run.partialCount, 1)
+        XCTAssertFalse(run.isComplete)
+        XCTAssertTrue(run.summary.contains("1 only partly removed"), run.summary)
+        let message = try XCTUnwrap(result.message)
+        XCTAssertTrue(message.contains("macOS didn't allow removing them"), message)
+        XCTAssertFalse(message.contains("Quit the app"), message)
+    }
+
+    func testFilesStuckForNothingFreedFail() async throws {
+        try XCTSkipIf(getuid() == 0, "root removes files from read-only folders, so nothing stays behind")
+        let stuck = try file("Library/Caches/com.example.Locked/data/blob", bytes: 300_000)
+        let locked = (stuck as NSString).deletingLastPathComponent
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
+        let item = CleanItem(category: .cachesAndLogs, rule: "cache.app", title: "Locked cache", detail: "",
+                             path: home + "/Library/Caches/com.example.Locked", sizeBytes: 300_000, safety: .safe, method: .deleteContents)
+        let run = await CleanExecutor(environment: environment()).clean([item], requestedBy: "Test")
+        XCTAssertEqual(run.results.first?.outcome, .failed)
+        XCTAssertEqual(run.deletedBytes, 0)
+        XCTAssertEqual(run.summary, "1 not removed")
+    }
+
+    func testLeftBehindMessageNamesAnotherOwnerAndHowToFixIt() {
+        let denied = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError,
+                             userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES))])
+        let owned = CleanExecutor.leftBehindMessage(path: "/Users/a/.npm/_cacache", failures: 2, error: denied, foreignOwned: true)
+        XCTAssertTrue(owned.hasPrefix("2 items in this folder stayed because another user account owns them"), owned)
+        XCTAssertTrue(owned.contains(#"sudo chown -R "$USER" "/Users/a/.npm/_cacache""#), owned)
+
+        let locked = CleanExecutor.leftBehindMessage(path: "/Users/a/x", failures: 1, error: denied, foreignOwned: false)
+        XCTAssertTrue(locked.hasPrefix("1 item in this folder stayed because macOS didn't allow removing them"), locked)
+        XCTAssertFalse(locked.contains("chown"))
+
+        let busy = CleanExecutor.leftBehindMessage(path: "/Users/a/x", failures: nil, error: NSError(domain: NSPOSIXErrorDomain, code: Int(EBUSY)),
+                                                   foreignOwned: false)
+        XCTAssertTrue(busy.hasPrefix("Some files stayed ("), busy)
+        XCTAssertTrue(busy.hasSuffix("If an app is using them, quit it and clean again."), busy)
+
+        XCTAssertTrue(CleanExecutor.isPermissionError(denied))
+        XCTAssertFalse(CleanExecutor.isPermissionError(NSError(domain: NSPOSIXErrorDomain, code: Int(EBUSY))))
+    }
+
+    func testForeignOwnedFindsFilesOfAnotherUser() throws {
+        let path = try file(".npm/_cacache/index-v5/c1/entry", bytes: 10)
+        let folder = home + "/.npm/_cacache"
+        XCTAssertFalse(CleanExecutor.foreignOwned(in: folder))
+        XCTAssertTrue(CleanExecutor.foreignOwned(in: folder, uid: getuid() + 1), "seen as another user's")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+    }
+
+    func testOldConsolesReadPartialAsFailed() throws {
+        let decoded = try JSONDecoder().decode([CleanItemResult.Outcome].self, from: Data(#"["partial","later"]"#.utf8))
+        XCTAssertEqual(decoded, [.partial, .failed])
+    }
+
     /// With the Trash ticked, it is emptied after everything else, so what the clean moved there goes too, even when
     /// the Trash comes first in the list.
     func testTickedTrashIsEmptiedLastWithWhatTheCleanMovedThere() async throws {
