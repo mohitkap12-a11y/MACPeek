@@ -55,12 +55,14 @@ public struct CleanExecutor: Sendable {
         return nil
     }
 
-    /// Removes the items, one at a time, and says how each went.
+    /// Removes the items, one at a time, and says how each went. When the Trash is one of them it is emptied last, so
+    /// what this clean moved to the Trash goes with it and nothing is left for the person to empty.
     public func clean(_ items: [CleanItem], requestedBy: String) async -> CleanRun {
         let started = environment.now()
         let before = environment.volume()?.availableBytes
         var results: [CleanItemResult] = []
-        for item in items {
+        let ordered = items.filter { $0.method != .emptyTrash } + items.filter { $0.method == .emptyTrash }
+        for item in ordered {
             if Task.isCancelled {
                 results.append(result(item, .skipped, "The clean was stopped."))
                 continue
@@ -69,7 +71,12 @@ public struct CleanExecutor: Sendable {
                 results.append(result(item, .skipped, problem))
                 continue
             }
-            results.append(await remove(item))
+            let outcome = await remove(item)
+            if item.method == .emptyTrash, outcome.outcome == .deleted, outcome.message == nil {
+                // The whole Trash went, so what this clean moved there is gone for good too.
+                results = results.map { $0.outcome == .trashed ? $0.emptiedFromTrash() : $0 }
+            }
+            results.append(outcome)
         }
         return CleanRun(startedAt: started, finishedAt: environment.now(), requestedBy: requestedBy, results: results,
                         availableBefore: before, availableAfter: environment.volume()?.availableBytes)

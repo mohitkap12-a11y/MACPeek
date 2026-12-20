@@ -107,7 +107,8 @@ struct CleanPeekView: View {
         if estimate.freedBytes > 0 { parts.append("delete \(CleanBytes.text(estimate.freedBytes)) for good") }
         if estimate.trashedBytes > 0 { parts.append("move \(CleanBytes.text(estimate.trashedBytes)) to the Trash") }
         let text = parts.joined(separator: " and ")
-        return text.prefix(1).uppercased() + text.dropFirst() + "?"
+        let question = text.prefix(1).uppercased() + text.dropFirst() + "?"
+        return estimate.emptiesTrash ? question + " The Trash is emptied last, with everything in it." : question
     }
 }
 

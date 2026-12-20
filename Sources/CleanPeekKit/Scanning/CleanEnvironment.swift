@@ -121,7 +121,8 @@ public enum CleanVolumeReader {
            let total = values.volumeTotalCapacity, let available = values.volumeAvailableCapacity {
             return CleanVolume(name: values.volumeLocalizedName ?? "Startup disk", totalBytes: UInt64(max(total, 0)),
                                availableBytes: UInt64(max(available, 0)),
-                               availableForImportantBytes: values.volumeAvailableCapacityForImportantUsage.map { UInt64(max($0, 0)) })
+                               availableForImportantBytes: ImportantUsageCapacity.reported(values.volumeAvailableCapacityForImportantUsage.map { Int64($0) },
+                                                                                            free: Int64(available)).map { UInt64($0) })
         }
         #endif
         guard let attributes = try? FileManager.default.attributesOfFileSystem(forPath: path),

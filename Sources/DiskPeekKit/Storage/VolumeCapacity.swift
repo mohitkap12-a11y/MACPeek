@@ -28,8 +28,14 @@ public struct VolumeCapacity: Identifiable, Equatable, Codable, Sendable {
         self.isRemovable = isRemovable
     }
 
+    /// The figure the available and purgeable space come from: the reported one, unless it cannot be right (a
+    /// background service is told 0). Also covers readings sent by agents that did not check it yet.
+    private var importantUsageBytes: Int64? { ImportantUsageCapacity.reported(availableForImportantUsageBytes, free: strictlyFreeBytes) }
+    /// Whether macOS said how much it can free by itself. When not (in `macpeek-agent`), available is the free space
+    /// only, and purgeable is unknown rather than 0.
+    public var purgeableIsKnown: Bool { importantUsageBytes != nil }
     /// What Finder calls available.
-    public var availableBytes: Int64 { min(max(availableForImportantUsageBytes ?? strictlyFreeBytes, strictlyFreeBytes), totalBytes) }
+    public var availableBytes: Int64 { min(importantUsageBytes ?? strictlyFreeBytes, totalBytes) }
     /// Space macOS can free by itself (caches, local snapshots, iCloud copies) when something needs it.
     public var purgeableBytes: Int64 { max(availableBytes - strictlyFreeBytes, 0) }
     public var usedBytes: Int64 { max(totalBytes - availableBytes, 0) }
@@ -91,7 +97,7 @@ public struct SystemVolumeCapacityReader: VolumeCapacityReading {
             volumes.append(VolumeCapacity(
                 name: values?.volumeName ?? (isRoot ? "Startup disk" : (path as NSString).lastPathComponent),
                 path: path, totalBytes: total, strictlyFreeBytes: free,
-                availableForImportantUsageBytes: values?.volumeAvailableCapacityForImportantUsage,
+                availableForImportantUsageBytes: ImportantUsageCapacity.reported(values?.volumeAvailableCapacityForImportantUsage, free: free),
                 isRoot: isRoot, isInternal: values?.volumeIsInternal, isRemovable: values?.volumeIsRemovable))
         }
         return VolumeCapacity.ordered(volumes)
