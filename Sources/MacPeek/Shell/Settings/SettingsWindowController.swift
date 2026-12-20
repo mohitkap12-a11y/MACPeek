@@ -29,7 +29,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .general: return "Login and how often MacPeek refreshes."
+        case .general: return "Login, how often MacPeek refreshes, and the permissions it uses."
         case .appearance: return "Theme, accent and menu bar. Changes apply live."
         case .menuBar: return "What MacPeek shows in the menu bar, and how it looks."
         case .utilities: return "Choose which utilities appear in MacPeek."

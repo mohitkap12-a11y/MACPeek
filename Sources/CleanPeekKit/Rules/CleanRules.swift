@@ -96,14 +96,32 @@ public enum CleanRules {
     public static let deviceSupportFolders = ["iOS DeviceSupport", "watchOS DeviceSupport", "tvOS DeviceSupport", "visionOS DeviceSupport"]
 
     /// Caches never listed: system services that store state in Caches, and folders macOS protects anyway.
-    public static let protectedCaches: Set<String> = [
+    public static let protectedCaches: Set<String> = Set([
         "CloudKit", "com.apple.bird", "com.apple.akd", "com.apple.ap.adprivacyd", "com.apple.nsurlsessiond",
         "com.apple.containermanagerd", "com.apple.HomeKit", "FamilyCircle", "com.apple.iCloudHelper", "com.apple.homed",
         "com.apple.findmy.fmipcore", "com.apple.amsengagementd", "com.apple.AppleMediaServices", "com.apple.passd",
         "com.apple.Safari.SafeBrowsing", "com.apple.cloudd", "com.apple.parsecd", "GeoServices", "com.apple.commerce",
         "com.apple.appstoreagent", "com.apple.icloud.fmfd", "com.apple.tiswitcher.cache", "com.apple.nbagent",
         "app.macpeek.MacPeek", "app.macpeek.agent",
+    ]).union(privacyCaches)
+
+    /// Caches of Apple apps that hold personal data. macOS asks for permission (music library, photos, mail, messages,
+    /// contacts…) when another program opens them; on a Mac running the agent nobody is there to answer and the scan
+    /// would wait for ever. They are never opened, with or without Full Disk Access.
+    public static let privacyCaches: Set<String> = [
+        "com.apple.Music", "com.apple.iTunes", "com.apple.AMPLibraryAgent", "com.apple.AMPArtworkAgent",
+        "com.apple.AMPDeviceDiscoveryAgent", "com.apple.amp.mediasharingd", "com.apple.TV", "com.apple.podcasts",
+        "com.apple.Podcasts", "com.apple.Photos", "com.apple.photoanalysisd", "com.apple.photolibraryd",
+        "com.apple.mediaanalysisd", "com.apple.mail", "com.apple.MailServiceAgent", "com.apple.Messages",
+        "com.apple.imagent", "com.apple.Safari", "com.apple.AddressBook", "com.apple.contacts", "com.apple.iCal",
+        "com.apple.CalendarAgent", "com.apple.reminders", "com.apple.remindd", "com.apple.Notes", "com.apple.notes",
+        "com.apple.Home", "com.apple.findmy", "com.apple.FaceTime", "com.apple.Journal", "com.apple.VoiceMemos",
+        "com.apple.voicememod", "com.apple.mobileslideshow",
     ]
+
+    /// Home folders macOS guards with its own permission prompt (Files and Folders). Without Full Disk Access the scan
+    /// never opens them, so it never sets off a prompt; with it, they are read like any other folder.
+    public static let guardedHomeFolders: Set<String> = ["Desktop", "Documents", "Downloads"]
 
     /// Library folders searched for files of apps that are gone (named by bundle identifier).
     public static let leftoverFolders = ["Library/Application Support", "Library/Preferences", "Library/Saved Application State",

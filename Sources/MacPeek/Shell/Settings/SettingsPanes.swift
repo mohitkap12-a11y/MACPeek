@@ -29,6 +29,7 @@ struct GeneralSettingsPane: View {
             } footer: {
                 SettingsFootnote("Applies to utilities that refresh live, and to the menu-bar readings. Utilities refresh only while they are on screen.")
             }
+            PermissionsSection()
         }
         .settingsForm()
     }

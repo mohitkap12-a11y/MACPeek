@@ -178,7 +178,8 @@ private struct FullDiskAccessNote: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "lock.shield").foregroundStyle(PeekTheme.amber)
             VStack(alignment: .leading, spacing: 4) {
-                Text("The Trash, Mail attachments and iPhone backups need Full Disk Access.").font(.caption)
+                Text("Downloads, Desktop, Documents, the Trash, Mail attachments and iPhone backups need Full Disk Access. Without it CleanPeek leaves them alone, so macOS never has to ask.")
+                    .font(.caption).fixedSize(horizontal: false, vertical: true)
                 Button("Open Full Disk Access settings…") { SystemSettingsOpener.open(.fullDiskAccess) }
                     .buttonStyle(.borderless).font(.caption)
             }
@@ -315,9 +316,10 @@ private struct NotesSection: View {
 
     private func reason(_ reason: CleanSkip.Reason) -> String {
         switch reason {
-        case .needsFullDiskAccess: return "It needs Full Disk Access."
+        case .needsFullDiskAccess: return "It needs Full Disk Access, so CleanPeek left it alone."
         case .notPermitted: return "macOS did not allow it; allow MacPeek when macOS asks."
         case .unavailable: return "The tool that reports it is not installed."
+        case .noAnswer: return "macOS did not answer when it was opened, so the scan went on without it."
         case .other: return ""
         }
     }

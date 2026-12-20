@@ -17,6 +17,9 @@ public struct CleanEnvironment: Sendable {
     public var isAppInstalled: @Sendable (String) -> Bool
     /// Whether this process can read what Full Disk Access protects. Nil when it can't be told.
     public var hasFullDiskAccess: @Sendable () -> Bool?
+    /// Measures a file or folder; stops early when the flag says so. Tests replace it to stand in for a folder that
+    /// never answers.
+    public var measure: @Sendable (String, StopFlag) -> FileMeasure
     /// Moves a path to the Trash.
     public var trash: @Sendable (String) throws -> Void
     /// The startup volume.
@@ -28,6 +31,9 @@ public struct CleanEnvironment: Sendable {
                 runner: CommandRunning = ShellCommand(timeout: 60), lastUsed: @escaping @Sendable (String) -> Date? = { _ in nil },
                 isAppInstalled: @escaping @Sendable (String) -> Bool = { _ in true },
                 hasFullDiskAccess: @escaping @Sendable () -> Bool? = { nil },
+                measure: @escaping @Sendable (String, StopFlag) -> FileMeasure = { path, flag in
+                    FileSizer.measure(path, isCancelled: { flag.tick() })
+                },
                 trash: @escaping @Sendable (String) throws -> Void = CleanEnvironment.systemTrash,
                 volume: @escaping @Sendable () -> CleanVolume? = { nil },
                 now: @escaping @Sendable () -> Date = { Date() }, settings: CleanSettings = CleanSettings()) {
@@ -38,6 +44,7 @@ public struct CleanEnvironment: Sendable {
         self.lastUsed = lastUsed
         self.isAppInstalled = isAppInstalled
         self.hasFullDiskAccess = hasFullDiskAccess
+        self.measure = measure
         self.trash = trash
         self.volume = volume
         self.now = now
@@ -86,6 +93,8 @@ public struct CleanSettings: Equatable, Codable, Sendable {
     public var minimumItemBytes: UInt64 = 1_000_000
     /// Look through the home folder for large files, duplicates and project folders (the slow part of a scan).
     public var scanHomeFolder = true
+    /// Seconds a folder may go without answering (no file read) before the scan goes on without it.
+    public var folderTimeLimit: TimeInterval = 90
 
     public init() {}
 
@@ -98,6 +107,7 @@ public struct CleanSettings: Equatable, Codable, Sendable {
         duplicateMinimumBytes = try container.decodeIfPresent(UInt64.self, forKey: .duplicateMinimumBytes) ?? d.duplicateMinimumBytes
         minimumItemBytes = try container.decodeIfPresent(UInt64.self, forKey: .minimumItemBytes) ?? d.minimumItemBytes
         scanHomeFolder = try container.decodeIfPresent(Bool.self, forKey: .scanHomeFolder) ?? d.scanHomeFolder
+        folderTimeLimit = try container.decodeIfPresent(TimeInterval.self, forKey: .folderTimeLimit) ?? d.folderTimeLimit
     }
 }
 

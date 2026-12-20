@@ -45,7 +45,7 @@ public enum FileSizer {
         var count = 0
         for case let child as URL in enumerator {
             count += 1
-            if count % 2000 == 0, isCancelled() { break }
+            if count % 100 == 0, isCancelled() { break }
             add(child, to: &result)
         }
         return result
