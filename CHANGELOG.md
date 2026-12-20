@@ -3,6 +3,10 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+
+## [2.6.1] - 2026-12-20
+CleanPeek finishes every scan, even with nobody at the Mac; a Permissions list in Settings.
+
 ### Added
 - **Settings ▸ General ▸ Permissions**: the macOS permissions MacPeek uses (Notifications, Full Disk Access and the
   admin installs helper), why each is needed, whether it is given (**Ready**), and a button to give it. It updates when
@@ -21,6 +25,10 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
     that keep reading are never cut off.
   - The home walk no longer crosses into other disks or network volumes, or opens cloud folders whose files are not
     downloaded.
+
+### Changed
+- **CleanPeek reads Downloads, Desktop and Documents only with Full Disk Access.** In 2.6.0 the app read them after
+  macOS asked; now it leaves them alone without Full Disk Access, so no prompt ever appears (in the app or the agent).
 
 ## [2.6.0] - 2026-12-20
 CleanPeek, a low-disk alert, admin installs for MacPeek Remote batches and a sleep notice for its offline watch.
