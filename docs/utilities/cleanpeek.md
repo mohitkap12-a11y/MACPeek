@@ -52,8 +52,18 @@ opens CleanPeek. DiskPeek's startup-disk card has a **Free up space…** button.
 - Last-opened dates come from Spotlight (`kMDItemLastUsedDate`); running apps from `ps`; installed apps from Launch
   Services; simulators from `xcrun simctl list -j` and `xcrun simctl runtime list -j` (only when the developer tools are
   installed); snapshots from `tmutil listlocalsnapshots /`; Docker from `docker system df` when Docker is installed.
-- **Full Disk Access** is optional. Without it the Trash, Mail attachments and iPhone backups are listed as "not read"
-  and a note offers **Open Full Disk Access settings…**.
+- **Full Disk Access** is optional, and decides which folders CleanPeek opens. macOS guards Downloads, Desktop,
+  Documents, other apps' data, Mail and iPhone backups with a permission prompt. Without Full Disk Access CleanPeek
+  never opens them, so a scan never sets off a prompt: they are listed as "left alone" and a note offers **Open Full
+  Disk Access settings…**. With it, they are read like any other folder. This matters most on a Mac running
+  `macpeek-agent`, where nobody is there to answer a prompt (see [docs/agent.md](../agent.md#full-disk-access)).
+- Caches of Apple apps that hold personal data (Music, TV, Photos, Mail, Messages, Safari, Contacts, Calendar, Notes
+  and similar) are never opened, with or without Full Disk Access: opening them asks for permission, and their apps
+  manage them.
+- **One folder can't stop a scan.** Each folder is measured on a thread of its own; one that reads nothing for 90
+  seconds (a read macOS holds open, a cloud or network folder) is skipped and listed as "did not answer", and the scan
+  goes on. A big folder that keeps reading is never cut off. The home walk does not cross into other disks or network
+  volumes, and does not open cloud folders whose files are not downloaded.
 
 From MacPeek Remote the report is `clean.report`, the log `clean.history`, and a clean `clean.run` with a scan id and
 item ids, which needs the Mac's **Allow actions** switch and is recorded in the activity log. See

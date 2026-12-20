@@ -72,6 +72,20 @@ Same switches as the app's Remote Management, same defaults: everything that cha
 
 Settings are in `agent.json` and apply within five seconds; `name` and `role` restart the agent.
 
+## Full Disk Access
+
+The agent runs with nobody at the Mac, so it must never set off one of macOS's permission prompts: a prompt nobody
+answers holds the read open for ever. Without Full Disk Access, CleanPeek in the agent leaves the folders macOS guards
+(Downloads, Desktop, Documents, other apps' data, Mail, iPhone backups) alone, and its report says so. To have CleanPeek
+look there too, give the agent Full Disk Access once on that Mac:
+
+1. System Settings ▸ Privacy & Security ▸ Full Disk Access ▸ **+**.
+2. Press ⌘⇧G, enter `/usr/local/bin/macpeek-agent`, and add it.
+3. Restart the agent: `sudo macpeek-agent restart`.
+
+Macs managed with MDM can get it from a Privacy Preferences Policy Control profile (`SystemPolicyAllFiles` for
+`/usr/local/bin/macpeek-agent`) instead, with nobody at the Mac. macOS does not let a program grant it to itself.
+
 ## Files
 
 | Path | What |

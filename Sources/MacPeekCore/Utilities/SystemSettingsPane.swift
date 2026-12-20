@@ -28,6 +28,10 @@ public struct SystemSettingsPane: Equatable, Sendable {
         id: "fullDiskAccess", title: "Full Disk Access",
         urlStrings: ["x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles",
                      "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles", rootURLString])
+    public static let notifications = SystemSettingsPane(
+        id: "notifications", title: "Notifications",
+        urlStrings: ["x-apple.systempreferences:com.apple.Notifications-Settings.extension",
+                     "x-apple.systempreferences:com.apple.preference.notifications", rootURLString])
     public static let softwareUpdate = SystemSettingsPane(
         id: "softwareUpdate", title: "Software Update",
         urlStrings: ["x-apple.systempreferences:com.apple.Software-Update-Settings.extension",

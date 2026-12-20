@@ -207,6 +207,9 @@ public struct CleanSkip: Equatable, Codable, Sendable, Identifiable {
         case notPermitted
         /// The tool that reports it is not installed or did not answer.
         case unavailable
+        /// macOS did not answer in time when it was opened (a privacy prompt nobody answered, a cloud or network
+        /// folder), so the scan went on without it.
+        case noAnswer
         case other
 
         public init(from decoder: Decoder) throws {

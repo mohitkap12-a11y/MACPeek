@@ -3,6 +3,24 @@
 All notable changes are documented here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
+### Added
+- **Settings ▸ General ▸ Permissions**: the macOS permissions MacPeek uses (Notifications, Full Disk Access and the
+  admin installs helper), why each is needed, whether it is given (**Ready**), and a button to give it. It updates when
+  you come back from System Settings. MacPeek uses no Accessibility, Screen Recording, Location, Microphone or Camera.
+
+### Fixed
+- **CleanPeek no longer gets stuck on a Mac running `macpeek-agent`.** A scan opened folders macOS guards with a
+  permission prompt (Apple Music's cache, Downloads…); with nobody at the Mac to answer, the scan waited for ever and
+  MacPeek Remote showed it scanning. Now:
+  - Without Full Disk Access, CleanPeek never opens Downloads, Desktop, Documents, other apps' data, Mail or iPhone
+    backups, so it never sets off a prompt. The report says so, with how to give Full Disk Access
+    ([docs/agent.md](docs/agent.md#full-disk-access)).
+  - Caches of Apple apps that hold personal data (Music, TV, Photos, Mail, Messages, Safari, Contacts, Calendar,
+    Notes…) are never opened.
+  - A folder that reads nothing for 90 seconds is skipped and listed as "did not answer"; the scan goes on. Big folders
+    that keep reading are never cut off.
+  - The home walk no longer crosses into other disks or network volumes, or opens cloud folders whose files are not
+    downloaded.
 
 ## [2.6.0] - 2026-12-20
 CleanPeek, a low-disk alert, admin installs for MacPeek Remote batches and a sleep notice for its offline watch.

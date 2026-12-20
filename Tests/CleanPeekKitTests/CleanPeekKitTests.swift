@@ -45,19 +45,89 @@ final class CleanPeekKitTests: XCTestCase {
         try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-days * 86_400)], ofItemAtPath: path)
     }
 
-    func environment(trash: TrashBox = TrashBox(), runner: FakeRunner = FakeRunner(), installed: Set<String> = []) -> CleanEnvironment {
+    func environment(trash: TrashBox = TrashBox(), runner: FakeRunner = FakeRunner(), installed: Set<String> = [],
+                     fullDiskAccess: Bool? = true, folderTimeLimit: TimeInterval = 90,
+                     measure: (@Sendable (String, StopFlag) -> FileMeasure)? = nil) -> CleanEnvironment {
         var settings = CleanSettings()
         settings.largeFileBytes = 3_000_000
         settings.duplicateMinimumBytes = 1_500_000
         settings.minimumItemBytes = 100_000
+        settings.folderTimeLimit = folderTimeLimit
         let home = self.home!
+        let measure = measure ?? { path, flag in FileSizer.measure(path, isCancelled: { flag.tick() }) }
         return CleanEnvironment(home: home, runner: runner, isAppInstalled: { installed.contains($0) },
+                                hasFullDiskAccess: { fullDiskAccess }, measure: measure,
                                 trash: { path in
                                     trash.lock.lock(); trash.trashed.append(path); trash.lock.unlock()
                                     try FileManager.default.removeItem(atPath: path)
                                 },
                                 volume: { CleanVolume(name: "Test", totalBytes: 100_000_000_000, availableBytes: 5_000_000_000) },
                                 now: { [now] in now }, settings: settings)
+    }
+
+    func testWithoutFullDiskAccessGuardedFoldersAreNeverOpened() async throws {
+        try file("Downloads/Old.dmg", bytes: 300_000, daysOld: 90)
+        try file("Documents/big.mov", bytes: 3_200_000)
+        try file("Desktop/big.zip", bytes: 3_200_000)
+        try file("Movies/Holiday.mov", bytes: 3_200_000, daysOld: 400)
+        try file("Library/Caches/com.example.Editor/blob", bytes: 400_000)
+        let measured = PathLog()
+        let report = await CleanScanner(environment: environment(fullDiskAccess: false, measure: { path, flag in
+            measured.add(path)
+            return FileSizer.measure(path, isCancelled: { flag.tick() })
+        })).scan()
+
+        XCTAssertEqual(report.fullDiskAccess, false)
+        let skipped = Set(report.skipped.filter { $0.reason == .needsFullDiskAccess }.map(\.title))
+        XCTAssertTrue(skipped.isSuperset(of: ["Downloads", "Documents", "Desktop"]), "\(skipped)")
+        for folder in ["Downloads", "Documents", "Desktop"] {
+            XCTAssertFalse(report.items.contains { $0.path?.contains("/\(folder)/") == true }, folder)
+            XCTAssertFalse(measured.paths.contains { $0.contains("/\(folder)") }, "\(folder) was opened")
+        }
+        XCTAssertTrue(report.items.contains { $0.path?.hasSuffix("Movies/Holiday.mov") == true }, "unguarded folders are still read")
+        XCTAssertTrue(report.items.contains { $0.rule == "cache.app" }, "caches are still read")
+    }
+
+    func testPrivacyCachesAreNeverOpened() async throws {
+        try file("Library/Caches/com.apple.Music/artwork", bytes: 400_000)
+        try file("Library/Caches/com.apple.AMPLibraryAgent/db", bytes: 400_000)
+        try file("Library/Caches/com.example.Editor/blob", bytes: 400_000)
+        let measured = PathLog()
+        let report = await CleanScanner(environment: environment(measure: { path, flag in
+            measured.add(path)
+            return FileSizer.measure(path, isCancelled: { flag.tick() })
+        })).scan()
+        XCTAssertFalse(measured.paths.contains { $0.contains("com.apple.Music") || $0.contains("AMPLibraryAgent") })
+        XCTAssertFalse(report.items.contains { $0.path?.contains("com.apple.") == true })
+        XCTAssertTrue(report.items.contains { $0.path?.hasSuffix("com.example.Editor") == true })
+    }
+
+    func testAFolderThatNeverAnswersIsSkippedAndTheScanFinishes() async throws {
+        try file("Library/Caches/com.example.Stuck/blob", bytes: 400_000)
+        try file("Library/Caches/com.example.Editor/blob", bytes: 400_000)
+        let started = Date()
+        let report = await CleanScanner(environment: environment(folderTimeLimit: 0.5, measure: { path, flag in
+            if path.hasSuffix("com.example.Stuck") {
+                // Like a read macOS holds open: no progress, and it ignores the request to stop for a while.
+                Thread.sleep(forTimeInterval: 3)
+                return FileMeasure()
+            }
+            return FileSizer.measure(path, isCancelled: { flag.tick() })
+        })).scan()
+        XCTAssertLessThan(Date().timeIntervalSince(started), 2.5, "the scan did not wait for the stuck folder")
+        XCTAssertFalse(report.isScanning)
+        XCTAssertTrue(report.skipped.contains { $0.reason == .noAnswer && $0.path.hasSuffix("com.example.Stuck") })
+        XCTAssertFalse(report.items.contains { $0.path?.hasSuffix("com.example.Stuck") == true })
+        XCTAssertTrue(report.items.contains { $0.path?.hasSuffix("com.example.Editor") == true }, "the rest is still scanned")
+    }
+
+    func testABigFolderThatKeepsReadingIsNotCutOff() {
+        let result = Bounded.run(idleLimit: 0.3) { flag -> Int in
+            for _ in 0..<12 { Thread.sleep(forTimeInterval: 0.1); flag.tick() }
+            return 42
+        }
+        XCTAssertEqual(result, 42, "1.2 s in all, but never 0.3 s without progress")
+        XCTAssertNil(Bounded.run(idleLimit: 0.2) { _ -> Int in Thread.sleep(forTimeInterval: 1); return 1 })
     }
 
     func testScanFindsEachKindOnce() async throws {
@@ -235,4 +305,11 @@ final class CleanPeekKitTests: XCTestCase {
         XCTAssertEqual(item.method, .infoOnly)
         XCTAssertFalse(item.isRemovable)
     }
+}
+
+final class PathLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [String] = []
+    func add(_ path: String) { lock.lock(); list.append(path); lock.unlock() }
+    var paths: [String] { lock.lock(); defer { lock.unlock() }; return list }
 }

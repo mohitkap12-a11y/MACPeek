@@ -71,6 +71,11 @@ enum SettingsSnapshots {
                     to: folder.appendingPathComponent("\(mode.rawValue)-menuBar-minimum.png"), titled: true)
             capture(AnyView(StyleGallery().environmentObject(settings)), size: NSSize(width: 760, height: 1100), mode: mode,
                     to: folder.appendingPathComponent("\(mode.rawValue)-styles.png"), titled: false)
+            // Permissions as they look once given, and while the admin helper waits for approval.
+            let granted = PermissionsModel(preview: (notifications: .ready, fullDiskAccess: .ready, adminHelper: .waiting))
+            capture(AnyView(Form { PermissionsSection(model: granted) }.formStyle(.grouped).environmentObject(settings)),
+                    size: NSSize(width: 600, height: 520), mode: mode,
+                    to: folder.appendingPathComponent("\(mode.rawValue)-permissions-ready.png"), titled: false)
         }
 
         // Every theme, in each appearance it has: the Appearance pane and the popover's launcher.

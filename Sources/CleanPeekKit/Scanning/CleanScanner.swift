@@ -25,6 +25,8 @@ public struct CleanScanner: Sendable {
         var report = CleanReport(scanID: id, volume: environment.volume(), fullDiskAccess: environment.hasFullDiskAccess(),
                                  startedAt: started, isScanning: true)
         var state = ScanState(environment: environment)
+        // Without Full Disk Access, folders macOS guards with a permission prompt are never opened (see ScanState).
+        state.canOpenGuarded = report.fullDiskAccess == true
         state.running = await runningBundleIDs()
         state.installed = installedApps()
 
@@ -41,6 +43,7 @@ public struct CleanScanner: Sendable {
             if Task.isCancelled { break }
             await update(CleanScanUpdate(phase: name))
             var result = await phase(&state)
+            result.skipped += state.takeUnanswered()
             result.items = result.items.filter { $0.sizeBytes > 0 || $0.method == .simulatorRuntime }
             report.items += result.items
             report.skipped += result.skipped
@@ -89,6 +92,10 @@ struct ScanState {
     var running: Set<String> = []
     var installed: [String: InstalledApp] = [:]
     var claimed = Set<String>()
+    /// Full Disk Access: Downloads, Desktop, Documents, Mail and backups may be opened without a prompt.
+    var canOpenGuarded = false
+    /// Folders that did not answer in time since the last phase handed its results over.
+    private var unanswered: [CleanSkip] = []
     private let fm = FileManager.default
 
     init(environment: CleanEnvironment) {
@@ -101,12 +108,33 @@ struct ScanState {
     func daysAgo(_ days: Int) -> Date { environment.now().addingTimeInterval(-Double(days) * 86_400) }
 
     mutating func claim(_ path: String) -> Bool { claimed.insert((path as NSString).standardizingPath).inserted }
-    func isClaimed(_ path: String) -> Bool {
+    func isClaimed(_ path: String) -> Bool { Self.isClaimed(path, in: claimed) }
+
+    static func isClaimed(_ path: String, in claimed: Set<String>) -> Bool {
         let standard = (path as NSString).standardizingPath
         return claimed.contains { standard == $0 || standard.hasPrefix($0 + "/") }
     }
 
     func appName(for bundleID: String) -> String? { installed[bundleID]?.name }
+
+    /// The size of a file or folder, within the scan's time limit per folder. A folder macOS does not answer for
+    /// (a privacy prompt nobody answers, a cloud or network folder) counts as empty and is listed as skipped, so one
+    /// folder can never hold up the whole scan.
+    mutating func sized(_ path: String) -> FileMeasure {
+        let environment = self.environment
+        if let measure = Bounded.run(idleLimit: settings.folderTimeLimit, { flag in environment.measure(path, flag) }) {
+            return measure
+        }
+        if !Task.isCancelled {
+            unanswered.append(CleanSkip(title: CleanPaths.display(path, home: home), path: path, reason: .noAnswer))
+        }
+        return FileMeasure()
+    }
+
+    mutating func takeUnanswered() -> [CleanSkip] {
+        defer { unanswered = [] }
+        return unanswered
+    }
 
     func runningNote(_ bundleID: String?) -> String? {
         guard let bundleID, running.contains(bundleID) else { return nil }
@@ -117,7 +145,7 @@ struct ScanState {
     mutating func item(for location: KnownLocation) -> CleanItem? {
         guard let found = location.paths.map(path).first(where: { fm.fileExists(atPath: $0) }),
               !FileSizer.isSymbolicLink(found), claim(found) else { return nil }
-        let measure = FileSizer.measure(found)
+        let measure = sized(found)
         guard measure.bytes >= settings.minimumItemBytes else { return nil }
         let note = runningNote(location.app)
         return CleanItem(category: location.category, rule: location.rule, title: location.title, detail: location.detail,
@@ -150,7 +178,7 @@ struct ScanState {
                 .sorted { $0.modified > $1.modified }
             let platform = folder.replacingOccurrences(of: " DeviceSupport", with: "")
             for (index, version) in versions.enumerated() where claim(version.path) {
-                let measure = FileSizer.measure(version.path)
+                let measure = sized(version.path)
                 guard measure.bytes >= settings.minimumItemBytes else { continue }
                 let newest = index == 0
                 items.append(CleanItem(category: .developer, rule: "xcode.deviceSupport", title: "\(platform) \(version.name) device support",
@@ -176,7 +204,7 @@ struct ScanState {
             for device in SimulatorParsing.unavailableDevices(output.stdout) {
                 let devicePath = (devicesRoot as NSString).appendingPathComponent(device.udid)
                 guard claim(devicePath) else { continue }
-                let measure = FileSizer.measure(devicePath)
+                let measure = sized(devicePath)
                 items.append(CleanItem(category: .developer, rule: "simulator.unavailable", title: "\(device.name) simulator (unavailable)",
                                        detail: device.reason.map { "Xcode can no longer run it: \($0)" } ?? "Its runtime is no longer installed, so Xcode can't run it.",
                                        path: devicePath, sizeBytes: measure.bytes, fileCount: measure.files, modified: measure.newest,
@@ -208,7 +236,7 @@ struct ScanState {
             if Task.isCancelled { return update }
             let folder = (caches as NSString).appendingPathComponent(name)
             guard FileSizer.isDirectory(folder), !FileSizer.isSymbolicLink(folder), !isClaimed(folder), claim(folder) else { continue }
-            let measure = FileSizer.measure(folder)
+            let measure = sized(folder)
             guard measure.bytes >= settings.minimumItemBytes else { continue }
             let bundleID = CleanRules.looksLikeBundleID(name) ? name : nil
             let note = runningNote(bundleID)
@@ -221,7 +249,7 @@ struct ScanState {
         let logs = path("Library/Logs")
         let reports = (logs as NSString).appendingPathComponent("DiagnosticReports")
         if claim(reports) {
-            let measure = FileSizer.measure(reports)
+            let measure = sized(reports)
             if measure.bytes >= settings.minimumItemBytes {
                 update.items.append(CleanItem(category: .cachesAndLogs, rule: "logs.crashReports", title: "Crash reports",
                                               detail: "Reports macOS wrote when apps crashed. Only useful when sending them to a developer.",
@@ -232,7 +260,7 @@ struct ScanState {
         for name in (FileSizer.children(logs) ?? []).sorted() where !name.hasPrefix(".") {
             let entry = (logs as NSString).appendingPathComponent(name)
             guard !FileSizer.isSymbolicLink(entry), !isClaimed(entry), claim(entry) else { continue }
-            let measure = FileSizer.measure(entry)
+            let measure = sized(entry)
             guard measure.bytes >= settings.minimumItemBytes else { continue }
             let folder = FileSizer.isDirectory(entry)
             update.items.append(CleanItem(category: .cachesAndLogs, rule: "logs.app", title: "\(name) logs",
@@ -251,14 +279,17 @@ struct ScanState {
         if FileSizer.isProtected(trash) {
             update.skipped.append(CleanSkip(title: "Trash", path: trash, reason: .needsFullDiskAccess))
         } else if let children = FileSizer.children(trash), children.contains(where: { $0 != ".DS_Store" }), claim(trash) {
-            let measure = FileSizer.measure(trash)
+            let measure = sized(trash)
             let count = children.filter { $0 != ".DS_Store" }.count
             update.items.append(CleanItem(category: .trashAndInstallers, rule: "trash", title: "Items in the Trash (\(count))",
                                           detail: "Emptying the Trash deletes them for good.", path: trash, sizeBytes: measure.bytes,
                                           fileCount: measure.files, modified: measure.newest, safety: .review, method: .emptyTrash))
         }
         let downloads = path("Downloads")
-        if FileSizer.isProtected(downloads) {
+        if !canOpenGuarded {
+            // Even looking inside Downloads sets off macOS's permission prompt; without Full Disk Access it is left alone.
+            update.skipped.append(CleanSkip(title: "Downloads", path: downloads, reason: .needsFullDiskAccess))
+        } else if FileSizer.isProtected(downloads) {
             update.skipped.append(CleanSkip(title: "Downloads", path: downloads, reason: .notPermitted))
         } else {
             let cutoff = daysAgo(settings.staleProjectDays)
@@ -267,7 +298,7 @@ struct ScanState {
                 guard CleanRules.installerExtensions.contains(ext) else { continue }
                 let file = (downloads as NSString).appendingPathComponent(name)
                 guard !FileSizer.isSymbolicLink(file), claim(file) else { continue }
-                let measure = FileSizer.measure(file)
+                let measure = sized(file)
                 guard measure.bytes > 0 else { continue }
                 let modified = FileSizer.modified(file)
                 update.items.append(CleanItem(category: .trashAndInstallers, rule: "downloads.installer", title: name,
@@ -290,8 +321,8 @@ struct ScanState {
             if Task.isCancelled { return update }
             guard let lastUsed = environment.lastUsed(app.path), lastUsed < cutoff, !running.contains(app.bundleID), claim(app.path) else { continue }
             let related = relatedFiles(of: app).filter { claim($0) }
-            var measure = FileSizer.measure(app.path)
-            for path in related { measure.add(FileSizer.measure(path)) }
+            var measure = sized(app.path)
+            for path in related { measure.add(sized(path)) }
             let attributes = try? fm.attributesOfItem(atPath: app.path)
             let owner = (attributes?[.ownerAccountID] as? NSNumber)?.uint32Value
             let parent = (app.path as NSString).deletingLastPathComponent
@@ -336,7 +367,7 @@ struct ScanState {
             // Launch Services knows apps outside the app folders; recently touched files belong to something alive.
             guard !environment.isAppInstalled(id) else { continue }
             var measure = FileMeasure()
-            for path in paths { measure.add(FileSizer.measure(path)) }
+            for path in paths { measure.add(sized(path)) }
             guard (measure.newest ?? .distantFuture) < recent, measure.bytes >= settings.minimumItemBytes / 10 else { continue }
             let owned = paths.filter { claim($0) }
             guard let first = owned.first else { continue }
@@ -353,7 +384,7 @@ struct ScanState {
     mutating func backups() async -> CleanScanUpdate {
         var update = CleanScanUpdate(phase: "Backups and mail")
         let backups = path("Library/Application Support/MobileSync/Backup")
-        if FileSizer.isProtected(backups) {
+        if !canOpenGuarded || FileSizer.isProtected(backups) {
             update.skipped.append(CleanSkip(title: "iPhone and iPad backups", path: backups, reason: .needsFullDiskAccess))
         } else {
             for name in (FileSizer.children(backups) ?? []).sorted() where !name.hasPrefix(".") {
@@ -363,7 +394,7 @@ struct ScanState {
                     .flatMap { try? PropertyListSerialization.propertyList(from: $0, format: nil) as? [String: Any] }
                 let device = info?["Device Name"] as? String ?? "Device"
                 let date = info?["Last Backup Date"] as? Date
-                let measure = FileSizer.measure(folder)
+                let measure = sized(folder)
                 update.items.append(CleanItem(category: .backups, rule: "backup.ios", title: "\(device) backup",
                                               detail: "A local backup made by Finder. Keep your latest one unless the device also backs up to iCloud.",
                                               path: folder, sizeBytes: measure.bytes, fileCount: measure.files, modified: date ?? measure.newest,
@@ -371,10 +402,11 @@ struct ScanState {
             }
         }
         let mail = path("Library/Containers/com.apple.mail/Data/Library/Mail Downloads")
-        if FileSizer.isProtected(mail) {
+        // Another app's container: opening it without Full Disk Access asks for permission to read its data.
+        if !canOpenGuarded || FileSizer.isProtected(mail) {
             update.skipped.append(CleanSkip(title: "Mail attachments", path: mail, reason: .needsFullDiskAccess))
         } else if fm.fileExists(atPath: mail), claim(mail) {
-            let measure = FileSizer.measure(mail)
+            let measure = sized(mail)
             if measure.bytes >= settings.minimumItemBytes {
                 update.items.append(CleanItem(category: .backups, rule: "mail.downloads", title: "Opened Mail attachments",
                                               detail: "Copies Mail saved when you opened attachments. The originals stay in your messages.",
@@ -411,7 +443,7 @@ struct ScanState {
                                                      ("lmstudio", "LM Studio models", [".lmstudio/models", ".cache/lm-studio/models"])]
         for (rule, title, paths) in models {
             guard let found = paths.map(path).first(where: { fm.fileExists(atPath: $0) }), claim(found) else { continue }
-            let measure = FileSizer.measure(found)
+            let measure = sized(found)
             guard measure.bytes >= settings.minimumItemBytes else { continue }
             update.items.append(CleanItem(category: .containersAndModels, rule: "models.\(rule)", title: title,
                                           detail: "Downloaded models. Delete the ones you no longer use in ModelPeek.",
@@ -428,7 +460,8 @@ struct ScanState {
         var update = CleanScanUpdate(phase: "Your files")
         guard settings.scanHomeFolder else { return update }
         var walk = HomeWalk(home: home, settings: settings)
-        walk.run(isClaimed: { isClaimed($0) }, skipped: &update.skipped)
+        let claimedNow = claimed
+        walk.run(isClaimed: { ScanState.isClaimed($0, in: claimedNow) }, canOpenGuarded: canOpenGuarded, skipped: &update.skipped)
         update.items += projectItems(walk.projects)
         update.items += largeFileItems(walk.large)
         update.items += DuplicateFinder.items(candidates: walk.duplicateCandidates.filter { !isClaimed($0.path) }, home: home)
@@ -440,7 +473,7 @@ struct ScanState {
         let cutoff = daysAgo(settings.staleProjectDays)
         var items: [CleanItem] = []
         for project in projects where claim(project.path) {
-            let measure = FileSizer.measure(project.path)
+            let measure = sized(project.path)
             guard measure.bytes >= settings.minimumItemBytes else { continue }
             let manifestDate = FileSizer.modified((project.projectPath as NSString).appendingPathComponent(project.kind.manifest))
             let lastTouched = [manifestDate, FileSizer.modified(project.path)].compactMap { $0 }.max()
