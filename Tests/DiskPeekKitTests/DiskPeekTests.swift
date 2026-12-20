@@ -1,5 +1,6 @@
 import XCTest
 @testable import DiskPeekKit
+import MacPeekCore
 
 final class DiskIOSamplerTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_000)
@@ -241,5 +242,45 @@ final class VolumeIONameTests: XCTestCase {
         XCTAssertEqual(VolumeIOName.parent(of: "disk3s1"), "disk3")
         XCTAssertNil(VolumeIOName.parent(of: "disk3"))
         XCTAssertNil(VolumeIOName.parent(of: "disks2"))
+    }
+}
+
+/// macOS tells a background service (macpeek-agent) 0 for the space it can free by itself. That must read as "not
+/// reported", never as a full disk or as 0 B purgeable.
+final class PurgeableFallbackTests: XCTestCase {
+    private let gb: Int64 = 1_000_000_000
+
+    private func volume(free: Int64, important: Int64?) -> VolumeCapacity {
+        VolumeCapacity(name: "Macintosh HD", path: "/", totalBytes: 245 * gb, strictlyFreeBytes: free,
+                       availableForImportantUsageBytes: important, isRoot: true, isInternal: true, isRemovable: false)
+    }
+
+    func testAReportedFigureCountsPurgeableSpace() {
+        let v = volume(free: 55 * gb, important: 73 * gb)
+        XCTAssertTrue(v.purgeableIsKnown)
+        XCTAssertEqual(v.availableBytes, 73 * gb)
+        XCTAssertEqual(v.purgeableBytes, 18 * gb)
+        XCTAssertEqual(v.usedBytes, 172 * gb)
+    }
+
+    func testZeroFromABackgroundServiceIsNotReported() {
+        let v = volume(free: 55 * gb, important: 0)
+        XCTAssertFalse(v.purgeableIsKnown)
+        XCTAssertEqual(v.availableBytes, 55 * gb)
+        XCTAssertEqual(v.purgeableBytes, 0)
+        XCTAssertFalse(v.isLowOnSpace)
+    }
+
+    func testAFigureBelowTheFreeSpaceIsNotReported() {
+        XCTAssertFalse(volume(free: 55 * gb, important: 40 * gb).purgeableIsKnown)
+        XCTAssertFalse(volume(free: 55 * gb, important: nil).purgeableIsKnown)
+    }
+
+    func testTheCheckItself() {
+        XCTAssertNil(ImportantUsageCapacity.reported(0 as Int64?))
+        XCTAssertNil(ImportantUsageCapacity.reported(nil as Int64?))
+        XCTAssertNil(ImportantUsageCapacity.reported(5 as Int64?, free: 6))
+        XCTAssertEqual(ImportantUsageCapacity.reported(7 as Int64?, free: 6), 7)
+        XCTAssertEqual(ImportantUsageCapacity.reported(7 as Int64?), 7)
     }
 }

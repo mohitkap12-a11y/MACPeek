@@ -1,4 +1,5 @@
 import Foundation
+import MacPeekCore
 
 /// The groups CleanPeek shows, in screen order. A string on the wire, so a group added later never makes a whole
 /// report unreadable for an older console (it decodes as `.other`).
@@ -247,9 +248,14 @@ public struct CleanVolume: Equatable, Codable, Sendable {
     }
 
     public var usedBytes: UInt64 { totalBytes > availableBytes ? totalBytes - availableBytes : 0 }
-    /// What macOS can free by itself.
+    /// The reported figure, unless it cannot be right (a background service is told 0). Also covers reports sent by
+    /// agents that did not check it yet.
+    public var importantUsageBytes: UInt64? { ImportantUsageCapacity.reported(availableForImportantBytes, free: availableBytes) }
+    /// Whether macOS said how much it can free by itself; it does not tell `macpeek-agent`.
+    public var purgeableIsKnown: Bool { importantUsageBytes != nil }
+    /// What macOS can free by itself; 0 when not known.
     public var purgeableBytes: UInt64 {
-        guard let important = availableForImportantBytes, important > availableBytes else { return 0 }
+        guard let important = importantUsageBytes, important > availableBytes else { return 0 }
         return important - availableBytes
     }
 }
@@ -305,11 +311,14 @@ public struct CleanReport: Equatable, Codable, Sendable {
     public var defaultSelection: Set<String> { Set(items.filter(\.isSelectedByDefault).map(\.id)) }
 
     /// What removing `selection` would do: space freed at once, and space moved to the Trash (freed once it is emptied).
+    /// With the Trash ticked, it is emptied last, so what goes to the Trash is freed at once too.
     public func estimate(_ selection: Set<String>) -> CleanEstimate {
         var estimate = CleanEstimate()
-        for item in items where selection.contains(item.id) && item.isRemovable {
+        let chosen = items.filter { selection.contains($0.id) && $0.isRemovable }
+        estimate.emptiesTrash = chosen.contains { $0.method == .emptyTrash }
+        for item in chosen {
             estimate.itemCount += 1
-            if item.method.freesAtOnce { estimate.freedBytes += item.sizeBytes } else { estimate.trashedBytes += item.sizeBytes }
+            if item.method.freesAtOnce || estimate.emptiesTrash { estimate.freedBytes += item.sizeBytes } else { estimate.trashedBytes += item.sizeBytes }
         }
         if let volume {
             estimate.availableAfterBytes = volume.availableBytes + estimate.freedBytes
@@ -324,8 +333,10 @@ public struct CleanEstimate: Equatable, Codable, Sendable {
     public var freedBytes: UInt64 = 0
     /// Space moved to the Trash: it comes back once the Trash is emptied.
     public var trashedBytes: UInt64 = 0
-    /// Free space after the clean, the Trash not emptied.
+    /// Free space after the clean (the Trash not emptied, unless it is ticked).
     public var availableAfterBytes: UInt64?
+    /// The Trash is ticked: it is emptied last, with what this clean moves there.
+    public var emptiesTrash = false
 
     public init() {}
     public var totalBytes: UInt64 { freedBytes + trashedBytes }
@@ -376,6 +387,12 @@ public struct CleanItemResult: Equatable, Codable, Sendable, Identifiable {
         self.sizeBytes = sizeBytes
         self.outcome = outcome
         self.message = message
+    }
+
+    /// Moved to the Trash, and the same clean then emptied the Trash: deleted for good.
+    func emptiedFromTrash() -> CleanItemResult {
+        CleanItemResult(itemID: itemID, title: title, category: category, sizeBytes: sizeBytes, outcome: .deleted,
+                        message: message.map { $0 + " The rest was deleted when the Trash was emptied." })
     }
 }
 

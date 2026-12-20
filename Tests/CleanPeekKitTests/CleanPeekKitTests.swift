@@ -203,6 +203,37 @@ final class CleanPeekKitTests: XCTestCase {
         XCTAssertEqual(after.lastRun?.id, run.id)
     }
 
+    /// With the Trash ticked, it is emptied after everything else, so what the clean moved there goes too, even when
+    /// the Trash comes first in the list.
+    func testTickedTrashIsEmptiedLastWithWhatTheCleanMovedThere() async throws {
+        let old = try file(".Trash/old.zip", bytes: 200_000)
+        let movie = try file("Movies/Holiday.mov", bytes: 3_200_000, daysOld: 400)
+        let trashFolder = home + "/.Trash"
+        var env = environment()
+        env.trash = { path in
+            try FileManager.default.moveItem(atPath: path, toPath: trashFolder + "/" + (path as NSString).lastPathComponent)
+        }
+        let emptyTrash = CleanItem(category: .trashAndInstallers, rule: "trash", title: "Trash", detail: "", path: trashFolder,
+                                   sizeBytes: 200_000, safety: .review, method: .emptyTrash)
+        let movieItem = CleanItem(category: .largeFiles, rule: "large", title: "Holiday.mov", detail: "", path: movie,
+                                  sizeBytes: 3_200_000, modified: now.addingTimeInterval(-400 * 86_400), safety: .personal, method: .trash)
+        let report = CleanReport(scanID: "s", items: [emptyTrash, movieItem])
+
+        let estimate = report.estimate([emptyTrash.id, movieItem.id])
+        XCTAssertTrue(estimate.emptiesTrash)
+        XCTAssertEqual(estimate.trashedBytes, 0, "nothing is left in the Trash")
+        XCTAssertEqual(estimate.freedBytes, 3_400_000)
+        XCTAssertEqual(report.estimate([movieItem.id]).trashedBytes, 3_200_000, "without the Trash ticked it waits there")
+
+        let run = await CleanExecutor(environment: env).clean([emptyTrash, movieItem], requestedBy: "Test")
+        XCTAssertEqual(run.results.map(\.itemID), [movieItem.id, emptyTrash.id], "the Trash goes last")
+        XCTAssertEqual(run.results.map(\.outcome), [.deleted, .deleted])
+        XCTAssertEqual(run.trashedBytes, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: movie))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: trashFolder), [], "the Trash is empty")
+    }
+
     func testCleanRefusesAnOldScan() async throws {
         try file("Library/Caches/com.example.Editor/blob", bytes: 400_000)
         let monitor = CleanMonitor(environment: environment())
@@ -312,4 +343,29 @@ final class PathLog: @unchecked Sendable {
     private var list: [String] = []
     func add(_ path: String) { lock.lock(); list.append(path); lock.unlock() }
     var paths: [String] { lock.lock(); defer { lock.unlock() }; return list }
+}
+
+final class CleanPurgeableFallbackTests: XCTestCase {
+    private let gb: UInt64 = 1_000_000_000
+
+    func testZeroFromABackgroundServiceIsNotReported() {
+        let volume = CleanVolume(name: "Macintosh HD", totalBytes: 245 * gb, availableBytes: 55 * gb, availableForImportantBytes: 0)
+        XCTAssertFalse(volume.purgeableIsKnown)
+        XCTAssertNil(volume.importantUsageBytes)
+        XCTAssertEqual(volume.purgeableBytes, 0)
+    }
+
+    /// The low-disk alert must see the free space, not the 0 a background service is told.
+    func testTheLowDiskReadingFallsBackToTheFreeSpace() {
+        let volume = CleanVolume(name: "Macintosh HD", totalBytes: 245 * gb, availableBytes: 55 * gb, availableForImportantBytes: 0)
+        let reading = StartupDiskReading(monitor: nil, volume: { volume }).read()
+        XCTAssertEqual(reading?.availableBytes, 55 * gb)
+    }
+
+    func testAReportedFigureIsUsed() {
+        let volume = CleanVolume(name: "Macintosh HD", totalBytes: 245 * gb, availableBytes: 55 * gb, availableForImportantBytes: 73 * gb)
+        XCTAssertTrue(volume.purgeableIsKnown)
+        XCTAssertEqual(volume.purgeableBytes, 18 * gb)
+        XCTAssertEqual(StartupDiskReading(monitor: nil, volume: { volume }).read()?.availableBytes, 73 * gb)
+    }
 }

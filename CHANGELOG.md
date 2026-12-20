@@ -25,6 +25,18 @@ CleanPeek finishes every scan, even with nobody at the Mac; a Permissions list i
     that keep reading are never cut off.
   - The home walk no longer crosses into other disks or network volumes, or opens cloud folders whose files are not
     downloaded.
+- **Free space under `macpeek-agent`.** macOS doesn't tell a background service how much space it can free by itself,
+  and answers 0. MacPeek took that as the real figure, so on an agent Mac:
+  - the low-disk alert could say the disk was full;
+  - a MacPeek Remote batch could decide nothing fits on the disk;
+  - MacPeek Remote showed "Purgeable 0 B".
+
+  A 0, or any figure below the space free right now, now counts as not reported: free space is used instead, and
+  purgeable space is unknown rather than 0.
+- **CleanPeek empties a ticked Trash last.** It used to empty the Trash in list order, before old installers, unused
+  apps and your own files were moved there, so they stayed in the Trash and CleanPeek asked you to empty it. With the
+  Trash ticked, everything the clean moves there is now deleted with it, the space shows as freed, and the confirmation
+  says the Trash is emptied last. Without the Trash ticked, items still wait in the Trash as before.
 
 ### Changed
 - **CleanPeek reads Downloads, Desktop and Documents only with Full Disk Access.** In 2.6.0 the app read them after

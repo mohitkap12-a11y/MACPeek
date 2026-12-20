@@ -371,9 +371,11 @@ public struct SystemBatchInstaller: BatchInstalling {
     public static func freeDiskBytes() -> UInt64? {
         let home = FileManager.default.homeDirectoryForCurrentUser
         #if os(macOS)
-        if let values = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]),
-           let capacity = values.volumeAvailableCapacityForImportantUsage {
-            return UInt64(max(capacity, 0))
+        // A background service (macpeek-agent) is told 0 here; then the free space below is used.
+        if let values = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]),
+           let capacity = ImportantUsageCapacity.reported(values.volumeAvailableCapacityForImportantUsage,
+                                                          free: values.volumeAvailableCapacity.map { Int64($0) }) {
+            return UInt64(capacity)
         }
         #endif
         guard let attributes = try? FileManager.default.attributesOfFileSystem(forPath: home.path),

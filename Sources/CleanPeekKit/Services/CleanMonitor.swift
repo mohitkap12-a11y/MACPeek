@@ -174,7 +174,7 @@ public actor CleanMonitor {
             latest.lastRun = run
             if let after = run.availableAfter, let volume = latest.volume {
                 latest.volume = CleanVolume(name: volume.name, totalBytes: volume.totalBytes, availableBytes: after,
-                                            availableForImportantBytes: volume.availableForImportantBytes.map { max($0, after) })
+                                            availableForImportantBytes: volume.importantUsageBytes.map { max($0, after) })
             }
             // The ids stay valid for what is left, so the person can clean more from the same list.
             self.latest = latest
@@ -226,7 +226,7 @@ public final class StartupDiskReading: @unchecked Sendable {
             }
         }
         let reading = volume().map {
-            Reading(name: $0.name, availableBytes: $0.availableForImportantBytes ?? $0.availableBytes, reclaimableBytes: reclaimable)
+            Reading(name: $0.name, availableBytes: $0.importantUsageBytes ?? $0.availableBytes, reclaimableBytes: reclaimable)
         }
         last = (now, reading)
         return reading
