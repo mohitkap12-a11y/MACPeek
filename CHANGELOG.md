@@ -4,6 +4,14 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added
+- **Runbooks** (MacPeek Remote Ultra): **Allow runbooks**, in Settings ▸ Remote Management ▸ Permissions and
+  `sudo macpeek-agent set runbooks on`, lets your MacPeek Remote account run saved scripts on this Mac, on the local
+  network or from anywhere. Off by default and needs Allow actions. Scripts run as you (for `macpeek-agent`, its user),
+  never with administrator rights, with a time limit of up to 15 minutes, and only when they match the fingerprint
+  confirmed in the console. While one runs, the menu-bar menu names it with **Stop Runbook**. Every run is in the
+  activity log ([docs/remote.md](docs/remote.md#runbooks)).
+
 ### Fixed
 - **CleanPeek no longer says an item was deleted when most of it stayed.** An item that only partly went is now
   `partial` ("1 only partly removed"), counts only the space it freed, and stays in the list so the rest can be

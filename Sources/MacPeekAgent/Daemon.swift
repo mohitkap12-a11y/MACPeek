@@ -211,8 +211,11 @@ final class Daemon: @unchecked Sendable {
         if fresh.name != old.name { log("the name changes after a restart: sudo macpeek-agent restart") }
         log("settings changed: " + fresh.describe(role: nil).filter { $0.0 != "role" }.map { "\($0.0)=\($0.1)" }.joined(separator: " "))
         let settings = fresh.remoteSettings
+        let handler = self.handler
         Task {
             await self.state?.update(settings)
+            // Runbooks stop at once when they, or actions, are turned off.
+            if !settings.runbooksEffective { await handler?.stopRunbooks(reason: "Runbooks were turned off on this Mac.") }
             await self.vitals?.configure(history: fresh.history, alerts: fresh.alerts)
             self.queue.async { self.changed() }
         }
@@ -224,7 +227,9 @@ final class Daemon: @unchecked Sendable {
         network?.stop()
         sleepWatcher?.stop()
         let relay = relay, state = state, vitals = vitals
+        let handler = handler
         Task {
+            await handler?.stopRunbooks(reason: "The agent on this Mac is stopping.")
             await relay?.stop()
             await state?.closeAll(reason: "The agent on this Mac is stopping.")
             await vitals?.stop()

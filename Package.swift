@@ -8,6 +8,7 @@ import PackageDescription
 //                permissions, command execution, utility catalog + enable/disable selection)
 //   <Name>Kit    one UI-free library per utility (models, parsers, services) — unit-testable anywhere
 //   RemoteCrypto    pairing (code + matching words), device identities and the encrypted session for MacPeek Remote
+//   RunbookKit      runs saved scripts (runbooks) sent from MacPeek Remote Ultra, one at a time, with a time limit
 //   BatchKit        installs Homebrew packages, Ollama models and container images in batches sent from MacPeek Remote
 //   RemoteProtocol  the messages a MacPeek Remote console and agent exchange
 //   RemoteAgent     serves the Kits to paired consoles; off unless Remote management is switched on
@@ -67,6 +68,7 @@ let package = Package(
         .library(name: "RemoteCrypto", targets: ["RemoteCrypto"]),
         .library(name: "PrivilegedOpsKit", targets: ["PrivilegedOpsKit"]),
         .library(name: "BatchKit", targets: ["BatchKit"]),
+        .library(name: "RunbookKit", targets: ["RunbookKit"]),
         .library(name: "RemoteProtocol", targets: ["RemoteProtocol"]),
         .library(name: "RemoteAgent", targets: ["RemoteAgent"]),
         .library(name: "AgentServiceKit", targets: ["AgentServiceKit"]),
@@ -108,15 +110,18 @@ let package = Package(
         // macpeek-agent's root helper and UpdatePeek (docs/admin-installs.md). UI-free, tested on Linux.
         .target(name: "PrivilegedOpsKit", path: "Sources/PrivilegedOpsKit"),
         .target(name: "BatchKit", dependencies: ["MacPeekCore", "PrivilegedOpsKit"], path: "Sources/BatchKit"),
+        // Saved scripts from MacPeek Remote: validation, the fingerprint check and running them in their own process group.
+        // UI-free and tested on Linux; hashing uses CryptoKit, or swift-crypto on Linux.
+        .target(name: "RunbookKit", dependencies: cryptoTargetDependencies, path: "Sources/RunbookKit"),
         .target(name: "RemoteProtocol", dependencies: ["RemoteCrypto", "MacPeekCore", "PortPeekKit", "ProcessPeekKit", "ContainerPeekKit",
-                                                       "BatchKit", "ModelPeekKit", "UpdatePeekKit", "CleanPeekKit"],
+                                                       "BatchKit", "ModelPeekKit", "UpdatePeekKit", "CleanPeekKit", "RunbookKit"],
                 path: "Sources/RemoteProtocol"),
         .target(
             name: "RemoteAgent",
             dependencies: ["RemoteCrypto", "RemoteProtocol", "MacPeekCore", "CPUPeekKit", "MemoryPeekKit", "DiskPeekKit",
                            "NetPeekKit", "PortPeekKit", "ProcessPeekKit", "SleepPeekKit", "DNSPeekKit", "USBPeekKit",
                            "ContainerPeekKit", "GPUPeekKit", "ModelPeekKit", "VitalsKit", "SensorsKit", "BatchKit", "UpdatePeekKit",
-                           "CleanPeekKit"],
+                           "CleanPeekKit", "RunbookKit"],
             path: "Sources/RemoteAgent"
         ),
         // The headless agent's logic: settings, identity file, command line, launchd job, status, doctor and its own
@@ -130,7 +135,7 @@ let package = Package(
         // `macpeek-agent`: the command and the daemon launchd runs (docs/agent.md). Its commands do nothing off macOS.
         .executableTarget(
             name: "MacPeekAgent",
-            dependencies: ["AgentServiceKit", "RemoteAgent", "RemoteCrypto", "RemoteProtocol", "PrivilegedOpsKit", "BatchKit", "CleanPeekKit", "VitalsKit"],
+            dependencies: ["AgentServiceKit", "RemoteAgent", "RemoteCrypto", "RemoteProtocol", "PrivilegedOpsKit", "BatchKit", "CleanPeekKit", "VitalsKit", "RunbookKit"],
             path: "Sources/MacPeekAgent"
         ),
         // `macpeek-admin-helper`: MacPeek.app's admin-installs helper, registered with SMAppService only when the person
@@ -147,7 +152,7 @@ let package = Package(
                            "ProcessPeekKit", "DiskPeekKit", "EnvPeekKit", "DNSPeekKit", "NetPeekKit",
                            "SoundPeekKit", "UpdatePeekKit", "MemoryPeekKit", "CPUPeekKit", "ContainerPeekKit", "GPUPeekKit",
                            "ModelPeekKit", "VitalsKit", "SensorsKit", "RemoteAgent", "RemoteCrypto",
-                           "RemoteProtocol", "PrivilegedOpsKit", "AgentServiceKit", "BatchKit", "CleanPeekKit"] + sparkleTargetDependencies,
+                           "RemoteProtocol", "PrivilegedOpsKit", "AgentServiceKit", "BatchKit", "CleanPeekKit", "RunbookKit"] + sparkleTargetDependencies,
             path: "Sources/MacPeek"
         ),
         .testTarget(name: "MacPeekCoreTests", dependencies: ["MacPeekCore"], path: "Tests/MacPeekCoreTests"),
@@ -204,6 +209,7 @@ let package = Package(
             resources: [.copy("Fixtures")]
         ),
         .testTarget(name: "SoundPeekKitTests", dependencies: ["SoundPeekKit", "MacPeekCore"], path: "Tests/SoundPeekKitTests"),
+        .testTarget(name: "RunbookKitTests", dependencies: ["RunbookKit"], path: "Tests/RunbookKitTests"),
         .testTarget(name: "PrivilegedOpsKitTests", dependencies: ["PrivilegedOpsKit"], path: "Tests/PrivilegedOpsKitTests"),
         .testTarget(name: "UpdatePeekKitTests", dependencies: ["UpdatePeekKit", "MacPeekCore", "PrivilegedOpsKit"], path: "Tests/UpdatePeekKitTests"),
         .testTarget(
@@ -243,7 +249,7 @@ let package = Package(
             dependencies: ["RemoteAgent", "RemoteCrypto", "RemoteProtocol", "MacPeekCore", "CPUPeekKit", "MemoryPeekKit",
                            "DiskPeekKit", "NetPeekKit", "PortPeekKit", "ProcessPeekKit", "SleepPeekKit", "DNSPeekKit",
                            "USBPeekKit", "ContainerPeekKit", "GPUPeekKit", "ModelPeekKit", "VitalsKit", "SensorsKit", "BatchKit", "UpdatePeekKit",
-                           "CleanPeekKit"],
+                           "CleanPeekKit", "RunbookKit"],
             path: "Tests/RemoteAgentTests"
         ),
     ]

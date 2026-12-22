@@ -46,6 +46,11 @@ credit reporters who want it once a fix ships (responsible disclosure).
   `npm install -g <name>@latest` only for one package you pressed **Update** on and confirmed, with a strictly validated
   package name (so it cannot become an option or a second argument). Installing runs the package's own install scripts,
   as it would in Terminal.
+- **Runbooks only when switched on.** **Allow runbooks** (Remote management, off by default, needs **Allow actions**)
+  lets the account's devices run saved scripts. They run as your user, never with administrator rights (no terminal,
+  input closed, so `sudo` fails), in their own process group with a time limit, and only if the script matches the
+  SHA-256 fingerprint the person confirmed with Touch ID. Every run is logged with that fingerprint, shown in the menu
+  bar with Stop while it runs, and stopped when the switch is turned off ([docs/remote.md](docs/remote.md#runbooks)).
 - **Safe termination.** Before any signal the target is re-scanned and its port ownership, process
   name and start time are re-verified (guards against PID reuse); a missing start time is a refusal. SIGTERM is always first; SIGKILL
   only after an explicit user action and a second revalidation. PID 1 and MacPeek itself are refused. All

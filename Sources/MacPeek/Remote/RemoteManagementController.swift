@@ -6,6 +6,7 @@ import RemoteAgent
 import RemoteCrypto
 import RemoteProtocol
 import VitalsKit
+import RunbookKit
 
 /// The app's side of Remote management. Off by default: until the person turns it on nothing is created, nothing
 /// listens and nothing is advertised. Turning it off stops the listener and ends every connection at once.
@@ -23,6 +24,10 @@ final class RemoteManagementController: ObservableObject {
     /// rights, through MacPeek's bundled helper (`AdminInstallsHelper`). Off by default; turning it on needs an
     /// administrator's approval in System Settings, and it works only with "Allow installs" and "Allow actions" on.
     @Published private(set) var allowAdminInstalls: Bool
+    /// "Allow runbooks" (MacPeek Remote Ultra): saved scripts from the account's devices, run as this user. Off by default.
+    @Published private(set) var allowRunbooks: Bool
+    /// The runbook running on this Mac now, for the menu's Stop.
+    @Published private(set) var runningRunbook: RunbookStatus?
     @Published private(set) var adminHelperStatus: AdminInstallsHelper.Status = .off
     /// "Allow tunnels" (MacPeek Remote Pro and Ultra): off until the person turns it on, then SSH only until they choose more.
     @Published private(set) var tunnels: TunnelPolicy
@@ -56,6 +61,7 @@ final class RemoteManagementController: ObservableObject {
         allowFromAnywhere = defaults.bool(forKey: "remote.allowFromAnywhere")
         allowInstalls = defaults.bool(forKey: "remote.allowInstalls")
         allowAdminInstalls = defaults.bool(forKey: AdminInstallsHelper.defaultsKey)
+        allowRunbooks = defaults.bool(forKey: "remote.allowRunbooks")
         adminHelperStatus = AdminInstallsHelper.status
         tunnels = defaults.data(forKey: "remote.tunnels").flatMap { try? JSONDecoder().decode(TunnelPolicy.self, from: $0) } ?? .off
         if isEnabled { start() }
@@ -77,7 +83,8 @@ final class RemoteManagementController: ObservableObject {
         RemoteSettings(isEnabled: isEnabled, allowActions: allowActions, allowFromAnywhere: allowFromAnywhere, tunnels: tunnels,
                        allowInstalls: allowInstalls,
                        // Told to consoles only once the helper is approved and running: before that nothing could run.
-                       allowAdminInstalls: allowAdminInstalls && adminHelperStatus == .on)
+                       allowAdminInstalls: allowAdminInstalls && adminHelperStatus == .on,
+                       allowRunbooks: allowRunbooks)
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -92,6 +99,23 @@ final class RemoteManagementController: ObservableObject {
         defaults.set(allow, forKey: "remote.allowActions")
         let settings = settings
         Task { await state?.update(settings) }
+        if !allow { stopRunbooks(reason: "Actions were turned off on this Mac.") }
+    }
+
+    /// Turning it off stops a runbook that is running.
+    func setAllowRunbooks(_ allow: Bool) {
+        guard allow != allowRunbooks else { return }
+        allowRunbooks = allow
+        defaults.set(allow, forKey: "remote.allowRunbooks")
+        let settings = settings
+        Task { await state?.update(settings) }
+        if !allow { stopRunbooks(reason: "Runbooks were turned off on this Mac.") }
+    }
+
+    /// The menu's Stop, and switching runbooks or Remote management off.
+    func stopRunbooks(reason: String = "Stopped on this Mac.") {
+        guard let handler else { return }
+        Task { await handler.stopRunbooks(reason: reason) }
     }
 
     func setAllowInstalls(_ allow: Bool) {
@@ -221,6 +245,11 @@ final class RemoteManagementController: ObservableObject {
             let handler = self.handler ?? RequestHandler(readers: makeReaders(), actions: .system(), agentVersion: Self.appVersion,
                                                          batches: AdminInstallsHelper.batchRunner())
             self.handler = handler
+            Task {
+                await handler.runbooks.setObserver { [weak self] running in
+                    Task { @MainActor in self?.runningRunbook = running }
+                }
+            }
             let listener = BonjourListener(state: state, handler: handler, name: Self.deviceName) { [weak self] status in
                 let controller = self
                 Task { @MainActor in controller?.listenerStatus = status }
@@ -267,6 +296,7 @@ final class RemoteManagementController: ObservableObject {
     }
 
     private func stop() {
+        stopRunbooks(reason: "Remote management was turned off on this Mac.")
         listener?.stop()
         listener = nil
         network?.stop()

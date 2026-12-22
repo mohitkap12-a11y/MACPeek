@@ -62,6 +62,7 @@ Same switches as the app's Remote Management, same defaults: everything that cha
 | `name` | up to 64 characters | the Mac's name |
 | `actions` | on / off | off |
 | `installs` | on / off (needs `actions`) | off |
+| `runbooks` | on / off (needs `actions`): saved scripts from the account's devices, run as the agent's user ([remote.md](remote.md#runbooks)) | off |
 | `admin-installs` | on / off (needs `installs`): macOS updates, and casks and npm packages that need admin rights ([admin-installs.md](admin-installs.md)) | off |
 | `anywhere` | on / off: the relay, Ultra | on |
 | `tunnels` | off / ssh / any / `22,3000,…` | off |

@@ -71,6 +71,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         // tunnels are said too, and listed in the right-click menu with Close. The readout follows the monitor.
         remote.$isEnabled.sink { [weak self] _ in Task { @MainActor in self?.updateButton() } }.store(in: &observers)
         remote.$snapshot.sink { [weak self] _ in Task { @MainActor in self?.updateButton() } }.store(in: &observers)
+        remote.$runningRunbook.sink { [weak self] _ in Task { @MainActor in self?.updateButton() } }.store(in: &observers)
         monitor.$latest.sink { [weak self] _ in Task { @MainActor in self?.updateButton() } }.store(in: &observers)
         settings.objectWillChange.sink { [weak self] _ in Task { @MainActor in self?.updateButton() } }.store(in: &observers)
         updateButton()
@@ -84,7 +85,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private func updateButton() {
         guard let button = statusItem.button else { return }
         let key = [
-            "\(remote.isEnabled)", "\(remote.isEnabled ? remote.snapshot?.tunnels.count ?? 0 : 0)",
+            "\(remote.isEnabled)", "\(remote.isEnabled ? remote.snapshot?.tunnels.count ?? 0 : 0)", remote.runningRunbook?.id ?? "",
             "\(settings.menuBarMetrics)", "\(settings.menuBarStyle)", button.effectiveAppearance.name.rawValue,
             "\(monitor.latest.map { "\($0)" } ?? "")", "\(monitor.cpuTrend)",
             "\(ThemeRuntime.shared.current.accent)",
@@ -95,7 +96,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         let tunnels = enabled ? remote.snapshot?.tunnels.count ?? 0 : 0
         let metrics = settings.menuBarMetrics
         let style = settings.menuBarStyle
-        let tunnelText = tunnels == 0 ? "" : tunnels == 1 ? ", 1 tunnel open" : ", \(tunnels) tunnels open"
+        let runbookText = remote.runningRunbook.map { ", running runbook “\($0.name)”" } ?? ""
+        let tunnelText = (tunnels == 0 ? "" : tunnels == 1 ? ", 1 tunnel open" : ", \(tunnels) tunnels open") + runbookText
         var description = enabled ? "MacPeek, Remote management on\(tunnelText)" : "MacPeek"
         button.attributedTitle = NSAttributedString(string: "")
         button.imagePosition = .imageOnly
@@ -193,6 +195,12 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
     private func showContextMenu() {
         let menu = NSMenu()
         let tunnels = remote.isEnabled ? remote.snapshot?.tunnels ?? [] : []
+        if let running = remote.runningRunbook {
+            // A runbook sent from a console is never running unseen: its name, who sent it, and Stop.
+            menu.addItem(withTitle: "Running runbook “\(running.name)” from \(running.startedBy)", action: nil, keyEquivalent: "")
+            menu.addItem(withTitle: "Stop Runbook", action: #selector(stopRunbook), keyEquivalent: "").target = self
+            menu.addItem(.separator())
+        }
         if !tunnels.isEmpty {
             menu.addItem(withTitle: tunnels.count == 1 ? "1 tunnel open" : "\(tunnels.count) tunnels open", action: nil, keyEquivalent: "")
             for tunnel in tunnels {
@@ -229,6 +237,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate, NSWindowDelegate {
         guard let id = sender.representedObject as? UUID else { return }
         remote.closeTunnel(id)
     }
+    @objc private func stopRunbook() { remote.stopRunbooks(reason: "Stopped on this Mac.") }
     @objc private func quit() { NSApp.terminate(nil) }
 
     // MARK: NSPopoverDelegate — utilities refresh only while their screen is visible.

@@ -16,6 +16,8 @@ public struct AgentConfig: Equatable, Codable, Sendable {
     /// Admin installs: batches may also run what needs administrator rights, through the root helper (docs/admin-installs.md).
     /// This copy is what consoles are told; the helper itself trusts only `AdminPolicy`, in a file only root can write.
     public var allowAdminInstalls: Bool
+    /// "Allow runbooks": saved scripts from the account's devices (MacPeek Remote Ultra), run as this agent's user.
+    public var allowRunbooks: Bool
     /// "Allow from anywhere": on by default once the Mac is in an account, which is the point of a lab agent. Off keeps
     /// it to the local network.
     public var allowFromAnywhere: Bool
@@ -28,8 +30,9 @@ public struct AgentConfig: Equatable, Codable, Sendable {
 
     public init(name: String? = nil, user: String? = nil, allowActions: Bool = false, allowInstalls: Bool = false,
                 allowFromAnywhere: Bool = true, tunnels: TunnelPolicy = .off, history: Bool = true, alerts: Bool = true,
-                autoUpdate: Bool = true, allowAdminInstalls: Bool = false) {
+                autoUpdate: Bool = true, allowAdminInstalls: Bool = false, allowRunbooks: Bool = false) {
         self.name = name
+        self.allowRunbooks = allowRunbooks
         self.user = user
         self.allowActions = allowActions
         self.allowInstalls = allowInstalls
@@ -43,6 +46,7 @@ public struct AgentConfig: Equatable, Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case name, user, allowActions, allowInstalls, allowFromAnywhere, tunnels, history, alerts, autoUpdate, allowAdminInstalls
+        case allowRunbooks
     }
 
     // Missing keys take the defaults, so a file from an older agent still loads.
@@ -59,12 +63,13 @@ public struct AgentConfig: Equatable, Codable, Sendable {
         alerts = try c.decodeIfPresent(Bool.self, forKey: .alerts) ?? d.alerts
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? d.autoUpdate
         allowAdminInstalls = try c.decodeIfPresent(Bool.self, forKey: .allowAdminInstalls) ?? d.allowAdminInstalls
+        allowRunbooks = try c.decodeIfPresent(Bool.self, forKey: .allowRunbooks) ?? d.allowRunbooks
     }
 
     /// What the agent core enforces.
     public var remoteSettings: RemoteSettings {
         RemoteSettings(isEnabled: true, allowActions: allowActions, allowFromAnywhere: allowFromAnywhere, tunnels: tunnels,
-                       allowInstalls: allowInstalls, allowAdminInstalls: allowAdminInstalls)
+                       allowInstalls: allowInstalls, allowAdminInstalls: allowAdminInstalls, allowRunbooks: allowRunbooks)
     }
 
     public static func load(from url: URL) throws -> AgentConfig {
@@ -82,7 +87,7 @@ public struct AgentConfig: Equatable, Codable, Sendable {
 
     /// The settings `macpeek-agent set` changes, by the name an admin types.
     public enum Key: String, CaseIterable, Sendable {
-        case name, actions, installs, anywhere, tunnels, history, alerts, role
+        case name, actions, installs, runbooks, anywhere, tunnels, history, alerts, role
         case autoUpdate = "auto-update"
         case adminInstalls = "admin-installs"
 
@@ -91,6 +96,7 @@ public struct AgentConfig: Equatable, Codable, Sendable {
             case .name: return "The name consoles show (default: this Mac's name)"
             case .actions: return "on|off  Let the account's devices quit processes, free ports and manage containers"
             case .installs: return "on|off  Let them install Homebrew packages, Ollama models and images (needs actions)"
+            case .runbooks: return "on|off  Let them run saved scripts (runbooks) as this agent's user, without admin rights (needs actions)"
             case .anywhere: return "on|off  Reach this Mac from anywhere through the encrypted relay (Ultra)"
             case .tunnels: return "off|ssh|any|PORTS  SSH and port tunnels to this Mac's 127.0.0.1, e.g. 22,3000,5432"
             case .history: return "on|off  Keep 24 hours of vitals for the History tab"
@@ -117,6 +123,7 @@ public struct AgentConfig: Equatable, Codable, Sendable {
             name = trimmed.isEmpty ? nil : trimmed
         case .actions: allowActions = try Self.flag(value)
         case .installs: allowInstalls = try Self.flag(value)
+        case .runbooks: allowRunbooks = try Self.flag(value)
         case .anywhere: allowFromAnywhere = try Self.flag(value)
         case .history: history = try Self.flag(value)
         case .alerts: alerts = try Self.flag(value)
@@ -164,6 +171,7 @@ public struct AgentConfig: Equatable, Codable, Sendable {
             ("actions", onOff(allowActions)),
             ("installs", onOff(allowInstalls) + (allowInstalls && !allowActions ? " (needs actions on)" : "")),
             ("admin-installs", onOff(allowAdminInstalls) + (allowAdminInstalls && !(allowInstalls && allowActions) ? " (needs installs and actions on)" : "")),
+            ("runbooks", onOff(allowRunbooks) + (allowRunbooks && !allowActions ? " (needs actions on)" : "")),
             ("anywhere", onOff(allowFromAnywhere)),
             ("tunnels", Self.describe(tunnels)),
             ("role", role.map { $0 == .viewAndAct ? "act" : "view" } ?? "(not in an account)"),
