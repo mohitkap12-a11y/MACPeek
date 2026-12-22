@@ -178,6 +178,22 @@ Sparkle compares `CFBundleVersion` and ignores everything after a hyphen, so `sc
 build number: `0.4.0-beta.1` becomes build `0.4.0b1` (other suffixes lose `-` and `.`: `0.4.0-rc1` → `0.4.0rc1`).
 Sparkle orders `0.3.9 < 0.4.0b1 < 0.4.0b2 < 0.4.0 < 0.4.1`. The version people see stays `0.4.0-beta.1`.
 
+### The headless agent (macpeek-agent)
+
+Every tag builds the agent too, so each `vX.Y.Z-beta.N` is also an agent beta: its signed, notarized
+`macpeek-agent-macos.tar.gz` sits on the pre-release, and `agent-preview.json` on `preview-feed` names it. Nothing on
+the website changes, and agents on the default stable channel never see it.
+
+```bash
+sudo macpeek-agent set channel preview   # opt in: installs the newest beta now if newer; auto-update then follows betas
+sudo macpeek-agent update --check        # what the preview channel offers
+sudo macpeek-agent set channel stable    # back: reinstalls the newest stable release straight away (a downgrade from a beta)
+```
+
+`set channel` is hidden: not in `macpeek-agent help`, `help set` or the website. `macpeek-agent config` shows a
+`channel` line, and `status --json` a `channel` field, only while preview is on. A one-off beta without the channel:
+`curl -fsSL https://macpeekapp.com/install.sh | sudo sh -s -- --update --version 0.4.0-beta.1`.
+
 Rules and caveats:
 
 - Previews use the **production** MacPeek Remote service. Keep backend changes compatible with the stable app.

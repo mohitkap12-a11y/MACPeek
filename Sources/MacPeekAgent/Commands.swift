@@ -18,6 +18,7 @@ struct Commands {
         case .status(let json): return status(json: json)
         case .config(let json): return showConfig(json: json)
         case .set(let key, let value): return await set(key, value)
+        case .setChannel(let channel): return await setChannel(channel)
         case .start: return start()
         case .stop: return stop()
         case .restart: return restart()
@@ -158,6 +159,7 @@ struct Commands {
                 "account": membership?.name ?? status?.account, "workspaceId": membership?.workspaceID ?? status?.workspaceID,
                 "listener": status?.listener, "port": status?.port, "relay": status?.relay, "version": AgentBuild.version,
                 "connectedDevices": status?.connectedConsoles, "openTunnels": status?.openTunnels,
+                "channel": config.channel == .preview ? config.channel.rawValue : nil,
             ]
             let data = try? JSONSerialization.data(withJSONObject: object.compactMapValues { $0 }, options: [.prettyPrinted, .sortedKeys])
             print(String(decoding: data ?? Data(), as: UTF8.self))
@@ -433,35 +435,65 @@ struct Commands {
     }
 
     private func update(checkOnly: Bool, auto: Bool) async -> Int32 {
-        if auto {
-            let config = (try? AgentConfig.load(from: paths.configFile)) ?? AgentConfig()
-            guard config.autoUpdate else { return 0 }
-        }
-        guard let latest = await latestVersion() else {
-            Shell.stderr("Cannot check for a new version (no answer from \(AgentBuild.latestRelease)).")
+        let config = (try? AgentConfig.load(from: paths.configFile)) ?? AgentConfig()
+        if auto { guard config.autoUpdate else { return 0 } }
+        let channel = config.channel
+        guard let latest = await latestVersion(channel) else {
+            Shell.stderr("Cannot check for a new version (no answer from \(channel.feedURL)).")
             return 1
         }
-        let newer = AgentBuild.version == "development" ? false : VersionOrder.isNewer(latest, than: AgentBuild.version)
-        if checkOnly || !newer {
-            print(newer ? "Version \(latest) is available (this is \(AgentBuild.version)): sudo macpeek-agent update"
-                        : "Up to date (\(AgentBuild.version)).")
+        let label = channel == .preview ? " on the preview channel" : ""
+        let target = UpdateChannel.target(current: AgentBuild.version, latest: latest, downgrade: false)
+        if checkOnly || target == nil {
+            print(target != nil ? "Version \(latest) is available\(label) (this is \(AgentBuild.version)): sudo macpeek-agent update"
+                                : "Up to date (\(AgentBuild.version))\(label).")
             return 0
         }
-        print("Updating \(AgentBuild.version) → \(latest)…")
-        // The installer downloads the release, checks its SHA-256 and its Developer ID signature (team \(AgentBuild.teamID)),
-        // replaces the binary and restarts the agent, keeping its key, account and settings.
-        Shell.exec("/bin/sh", ["-c", "/usr/bin/curl -fsSL \(AgentBuild.installScript) | /bin/sh -s -- --update"])
+        return install(target!)
     }
 
-    private func latestVersion() async -> String? {
-        var request = URLRequest(url: URL(string: AgentBuild.latestRelease)!, timeoutInterval: 10)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+    /// `set channel preview|stable` (hidden, for developers). Preview installs the newest beta now if it is newer;
+    /// stable goes straight back to the newest stable release, a downgrade from a beta included.
+    private func setChannel(_ channel: UpdateChannel) async -> Int32 {
+        var config = (try? AgentConfig.load(from: paths.configFile)) ?? AgentConfig()
+        config.channel = channel
+        guard saveConfig(config) else { return 1 }
+        print("channel = \(channel.rawValue)" + (channel == .preview ? "  (beta builds; back with: sudo macpeek-agent set channel stable)" : ""))
+        guard AgentBuild.version != "development" else {
+            print("This is a development build: it does not update itself.")
+            return 0
+        }
+        guard let latest = await latestVersion(channel) else {
+            Shell.stderr("Saved, but cannot check for a version now (no answer from \(channel.feedURL)). Run: sudo macpeek-agent update")
+            return 1
+        }
+        guard let target = UpdateChannel.target(current: AgentBuild.version, latest: latest, downgrade: channel == .stable) else {
+            print("Up to date (\(AgentBuild.version)).")
+            return 0
+        }
+        return install(target)
+    }
+
+    /// Replaces this binary with release `version` through the installer, which downloads it from GitHub, checks its
+    /// SHA-256 and its Developer ID signature (team \(AgentBuild.teamID)), replaces the binary and restarts the agent,
+    /// keeping its key, account and settings. Does not return.
+    private func install(_ version: String) -> Int32 {
+        guard version.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") }) else {
+            Shell.stderr("Refusing a version that looks wrong: \(version)")
+            return 1
+        }
+        print("Updating \(AgentBuild.version) → \(version)…")
+        Shell.exec("/bin/sh", ["-c", "/usr/bin/curl -fsSL \(AgentBuild.installScript) | /bin/sh -s -- --update --version \(version)"])
+    }
+
+    private func latestVersion(_ channel: UpdateChannel? = nil) async -> String? {
+        let channel = channel ?? ((try? AgentConfig.load(from: paths.configFile)) ?? AgentConfig()).channel
+        var request = URLRequest(url: URL(string: channel.feedURL)!, timeoutInterval: 10)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("macpeek-agent", forHTTPHeaderField: "User-Agent")
         guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tag = object["tag_name"] as? String else { return nil }
-        return tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return UpdateChannel.version(fromFeed: data)
     }
 
     private func reachable(_ url: URL) async -> Bool? {

@@ -27,11 +27,15 @@ public struct AgentConfig: Equatable, Codable, Sendable {
     public var alerts: Bool
     /// Install new versions on its own (daily check, `macpeek-agent update`).
     public var autoUpdate: Bool
+    /// Stable, or preview (beta) builds: a hidden developer opt-in, `macpeek-agent set channel preview`.
+    public var channel: UpdateChannel
 
     public init(name: String? = nil, user: String? = nil, allowActions: Bool = false, allowInstalls: Bool = false,
                 allowFromAnywhere: Bool = true, tunnels: TunnelPolicy = .off, history: Bool = true, alerts: Bool = true,
-                autoUpdate: Bool = true, allowAdminInstalls: Bool = false, allowRunbooks: Bool = false) {
+                autoUpdate: Bool = true, allowAdminInstalls: Bool = false, allowRunbooks: Bool = false,
+                channel: UpdateChannel = .stable) {
         self.name = name
+        self.channel = channel
         self.allowRunbooks = allowRunbooks
         self.user = user
         self.allowActions = allowActions
@@ -46,7 +50,7 @@ public struct AgentConfig: Equatable, Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case name, user, allowActions, allowInstalls, allowFromAnywhere, tunnels, history, alerts, autoUpdate, allowAdminInstalls
-        case allowRunbooks
+        case allowRunbooks, channel
     }
 
     // Missing keys take the defaults, so a file from an older agent still loads.
@@ -64,6 +68,7 @@ public struct AgentConfig: Equatable, Codable, Sendable {
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? d.autoUpdate
         allowAdminInstalls = try c.decodeIfPresent(Bool.self, forKey: .allowAdminInstalls) ?? d.allowAdminInstalls
         allowRunbooks = try c.decodeIfPresent(Bool.self, forKey: .allowRunbooks) ?? d.allowRunbooks
+        channel = (try? c.decodeIfPresent(UpdateChannel.self, forKey: .channel)) ?? d.channel
     }
 
     /// What the agent core enforces.
@@ -178,7 +183,7 @@ public struct AgentConfig: Equatable, Codable, Sendable {
             ("history", onOff(history)),
             ("alerts", onOff(alerts)),
             ("auto-update", onOff(autoUpdate)),
-        ]
+        ] + (channel == .preview ? [("channel", "preview (beta builds)")] : [])
     }
 
     public static func describe(_ policy: TunnelPolicy) -> String {
