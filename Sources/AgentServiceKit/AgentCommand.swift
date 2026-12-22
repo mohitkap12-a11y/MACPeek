@@ -11,6 +11,8 @@ public enum AgentCommand: Equatable, Sendable {
     case status(json: Bool)
     case config(json: Bool)
     case set(key: AgentConfig.Key, value: String)
+    /// `set channel preview|stable`: hidden developer opt-in to beta builds. Not in `AgentConfig.Key`, so `help` never lists it.
+    case setChannel(UpdateChannel)
     case start, stop, restart
     /// Register the launchd job for `user` (default: the admin who ran sudo).
     case install(user: String?)
@@ -80,6 +82,10 @@ public enum AgentCommand: Equatable, Sendable {
         case "set":
             try noExtras(positional: 2)
             guard positional.count == 2 else { throw UsageError("Usage: macpeek-agent set KEY VALUE. See macpeek-agent help set.") }
+            if positional[0].lowercased() == "channel" {
+                guard let channel = UpdateChannel.parse(positional[1]) else { throw UsageError("channel is stable or preview.") }
+                return .setChannel(channel)
+            }
             guard let key = AgentConfig.Key(rawValue: positional[0].lowercased()) else {
                 throw UsageError("Unknown setting \"\(positional[0])\". Settings: \(AgentConfig.Key.allCases.map(\.rawValue).joined(separator: ", ")).")
             }
@@ -124,7 +130,7 @@ public enum AgentCommand: Equatable, Sendable {
         switch self {
         case .run, .status, .config, .logs, .doctor, .version, .help: return false
         case .update(let checkOnly, _): return !checkOnly
-        case .login, .logout, .set, .start, .stop, .restart, .install, .uninstall, .adminHelper: return true
+        case .login, .logout, .set, .setChannel, .start, .stop, .restart, .install, .uninstall, .adminHelper: return true
         }
     }
 

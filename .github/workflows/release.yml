@@ -194,6 +194,9 @@ jobs:
           # opted-in Macs move on to it. (A dry run publishes neither: its appcast.xml sits on a pre-release, never "latest".)
           sed "s#<title>MacPeek</title>#<title>MacPeek (preview)</title>#" dist/appcast.xml > dist/appcast-beta.xml
           xmllint --noout dist/appcast-beta.xml
+          # The agent's preview channel (`macpeek-agent set channel preview`) reads this, beside appcast-beta.xml.
+          printf '{"tag_name": "v%s"}\n' "$VERSION" > dist/agent-preview.json
+          python3 -m json.tool dist/agent-preview.json
 
       - name: Add versionless DMG and checksums
         # The website's Download button links to releases/latest/download/MacPeek.dmg, a name that never changes,
@@ -231,10 +234,12 @@ jobs:
           tag_name: preview-feed
           target_commitish: ${{ github.sha }}
           name: Preview feed (do not delete)
-          body: Holds appcast-beta.xml, the update feed for Macs opted in to MacPeek preview builds. Replaced by every stable and -beta.N release. See docs/release.md, "Preview builds".
+          body: Holds appcast-beta.xml and agent-preview.json, the update feeds for Macs opted in to MacPeek and macpeek-agent preview builds. Replaced by every stable and -beta.N release. See docs/release.md, "Preview builds".
           prerelease: true
           make_latest: false
-          files: dist/appcast-beta.xml
+          files: |
+            dist/appcast-beta.xml
+            dist/agent-preview.json
           overwrite_files: true
 
       - name: Rebuild website (shows the new version)
