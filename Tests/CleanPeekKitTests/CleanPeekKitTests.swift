@@ -203,15 +203,22 @@ final class CleanPeekKitTests: XCTestCase {
         XCTAssertEqual(after.lastRun?.id, run.id)
     }
 
+    /// Locks a file, so not even its owner can remove it.
+    private func keepInPlace(_ path: String) throws {
+        #if os(macOS)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: path)
+        #else
+        throw XCTSkip("locked files are a macOS feature")
+        #endif
+    }
+
     /// When files stay behind, the item is `partial` (not `deleted`), counts only what was freed, stays in the list,
     /// and says why instead of asking to quit an app.
     func testCleanThatLeavesFilesBehindIsPartial() async throws {
-        try XCTSkipIf(getuid() == 0, "root removes files from read-only folders, so nothing stays behind")
         let gone = try file(".npm/_cacache/tmp/blob", bytes: 100_000)
         let stuck = try file(".npm/_cacache/index-v5/c1/entry", bytes: 400_000)
-        let locked = (stuck as NSString).deletingLastPathComponent
-        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
+        try keepInPlace(stuck)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: stuck) }
         let folder = home + "/.npm/_cacache"
         let item = CleanItem(category: .developer, rule: "cache.npm", title: "npm cache", detail: "", path: folder,
                              sizeBytes: 500_000, safety: .safe, method: .deleteContents)
@@ -232,11 +239,9 @@ final class CleanPeekKitTests: XCTestCase {
     }
 
     func testFilesStuckForNothingFreedFail() async throws {
-        try XCTSkipIf(getuid() == 0, "root removes files from read-only folders, so nothing stays behind")
         let stuck = try file("Library/Caches/com.example.Locked/data/blob", bytes: 300_000)
-        let locked = (stuck as NSString).deletingLastPathComponent
-        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: locked)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked) }
+        try keepInPlace(stuck)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: stuck) }
         let item = CleanItem(category: .cachesAndLogs, rule: "cache.app", title: "Locked cache", detail: "",
                              path: home + "/Library/Caches/com.example.Locked", sizeBytes: 300_000, safety: .safe, method: .deleteContents)
         let run = await CleanExecutor(environment: environment()).clean([item], requestedBy: "Test")
@@ -250,7 +255,7 @@ final class CleanPeekKitTests: XCTestCase {
                              userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES))])
         let owned = CleanExecutor.leftBehindMessage(path: "/Users/a/.npm/_cacache", failures: 2, error: denied, foreignOwned: true)
         XCTAssertTrue(owned.hasPrefix("2 items in this folder stayed because another user account owns them"), owned)
-        XCTAssertTrue(owned.contains(#"sudo chown -R "$USER" "/Users/a/.npm/_cacache""#), owned)
+        XCTAssertTrue(owned.contains(#"sudo chown -R "$USER" '/Users/a/.npm/_cacache'"#), owned)
 
         let locked = CleanExecutor.leftBehindMessage(path: "/Users/a/x", failures: 1, error: denied, foreignOwned: false)
         XCTAssertTrue(locked.hasPrefix("1 item in this folder stayed because macOS didn't allow removing them"), locked)
@@ -271,6 +276,106 @@ final class CleanPeekKitTests: XCTestCase {
         XCTAssertFalse(CleanExecutor.foreignOwned(in: folder))
         XCTAssertTrue(CleanExecutor.foreignOwned(in: folder, uid: getuid() + 1), "seen as another user's")
         XCTAssertTrue(FileManager.default.fileExists(atPath: path))
+    }
+
+    // MARK: What this account can't remove
+
+    /// Folders whose names start with "root" stand in for another account's.
+    private func blockingEnvironment(trash: TrashBox = TrashBox()) -> CleanEnvironment {
+        environment(trash: trash, measure: { path, flag in
+            FileSizer.measure(path, isCancelled: { flag.tick() },
+                              folderBlock: { ($0 as NSString).lastPathComponent.hasPrefix("root") ? .otherOwner : nil })
+        })
+    }
+
+    func testAPartlyBlockedFolderOffersOnlyWhatCanGo() async throws {
+        try file(".npm/_cacache/mine/a", bytes: 400_000)
+        try file(".npm/_cacache/root1/b", bytes: 300_000)
+        try file(".npm/_cacache/root1/deep/c", bytes: 200_000)
+        let report = await CleanScanner(environment: blockingEnvironment()).scan()
+        let item = try XCTUnwrap(report.items.first { $0.rule == "cache.npm" })
+        let blocked = try XCTUnwrap(item.blocked)
+        XCTAssertEqual(blocked.reason, .otherOwner)
+        // Shares, because Linux reports allocated sizes in other units.
+        XCTAssertEqual(Double(blocked.bytes) / Double(blocked.bytes + item.sizeBytes), 1.0 / 3, accuracy: 0.03,
+                       "a writable folder inside can still be emptied")
+        XCTAssertTrue(item.isRemovable)
+        XCTAssertTrue(item.isSelectedByDefault)
+        XCTAssertNil(item.note, "a schedule still cleans it")
+        XCTAssertEqual(report.blockedItems.map(\.id), [item.id])
+        XCTAssertEqual(report.recommendedBytes, item.sizeBytes)
+    }
+
+    func testAWhollyBlockedFolderIsNotOffered() async throws {
+        try file(".npm/_cacache/root1/b", bytes: 300_000)
+        try file(".npm/_cacache/index", bytes: 2_000)
+        let report = await CleanScanner(environment: blockingEnvironment()).scan()
+        let item = try XCTUnwrap(report.items.first { $0.rule == "cache.npm" })
+        XCTAssertTrue(item.isWhollyBlocked)
+        XCTAssertFalse(item.isRemovable)
+        XCTAssertFalse(item.isSelectedByDefault)
+        XCTAssertEqual(item.blocked?.bytes, item.sizeBytes)
+        XCTAssertEqual(report.removableBytes, 0)
+        XCTAssertTrue(report.listedItems(in: .developer).isEmpty)
+        XCTAssertNotNil(CleanExecutor(environment: environment()).problem(with: item))
+    }
+
+    func testAReportSaysNothingIsBlockedWhenItIsNot() async throws {
+        try file(".npm/_cacache/a", bytes: 400_000)
+        let report = await CleanScanner(environment: environment()).scan()
+        XCTAssertNil(report.items.first { $0.rule == "cache.npm" }?.blocked)
+        XCTAssertTrue(report.blockedItems.isEmpty)
+    }
+
+    func testTheCommandIsSafeToPaste() {
+        let reason = CleanBlock.Reason.otherOwner
+        XCTAssertEqual(reason.command(for: "/Users/a/it's $(rm)"), #"sudo chown -R "$USER" '/Users/a/it'\''s $(rm)'"#)
+        XCTAssertEqual(CleanBlock.Reason.locked.command(for: "/a"), "chflags -R nouchg '/a'")
+        XCTAssertNil(CleanBlock.Reason.notReadable.command(for: "/a"))
+    }
+
+    func testBlockedSurvivesTheWireAndAnUnknownReason() throws {
+        let item = CleanItem(category: .developer, rule: "cache.npm", title: "npm cache", detail: "", path: "/a", sizeBytes: 5,
+                             safety: .safe, method: .deleteContents, blocked: CleanBlock(bytes: 7, reason: .otherOwner))
+        let data = try JSONEncoder().encode(item)
+        XCTAssertEqual(try JSONDecoder().decode(CleanItem.self, from: data), item)
+        let later = String(decoding: data, as: UTF8.self).replacingOccurrences(of: "otherOwner", with: "quarantined")
+        XCTAssertEqual(try JSONDecoder().decode(CleanItem.self, from: Data(later.utf8)).blocked?.reason, .notReadable)
+    }
+
+    func testReadOnlyFoldersOfOnesOwnAreCleaned() async throws {
+        let blob = try file("Library/Caches/com.example.Go/mod/pkg/blob", bytes: 400_000)
+        let folder = (blob as NSString).deletingLastPathComponent
+        XCTAssertEqual(chmod(folder, 0o555), 0)
+        defer { _ = chmod(folder, 0o755) }
+        let monitor = CleanMonitor(environment: environment())
+        let report = await monitor.scan()
+        let item = try XCTUnwrap(report.items.first { $0.path?.hasSuffix("com.example.Go") == true })
+        XCTAssertNil(item.blocked)
+        let run = try await monitor.clean(CleanRequest(scanID: report.scanID, itemIDs: [item.id]), requestedBy: "You")
+        XCTAssertEqual(run.results.map(\.outcome), [.deleted])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: blob))
+    }
+
+    /// A clean that takes all it could leaves only the blocked part on the list, unticked.
+    func testAfterAPartialCleanOnlyTheBlockedPartIsListed() async throws {
+        #if os(macOS)
+        try file(".npm/_cacache/mine/a", bytes: 400_000)
+        let stuck = try file(".npm/_cacache/other/b", bytes: 300_000)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: stuck)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: stuck) }
+        let monitor = CleanMonitor(environment: environment())
+        let report = await monitor.scan()
+        let item = try XCTUnwrap(report.items.first { $0.rule == "cache.npm" })
+        XCTAssertEqual(item.blocked?.reason, .locked)
+        let run = try await monitor.clean(CleanRequest(scanID: report.scanID, itemIDs: [item.id]), requestedBy: "You")
+        XCTAssertEqual(run.results.map(\.outcome), [.partial])
+        XCTAssertEqual(run.deletedBytes, item.sizeBytes)
+        let after = await monitor.report(startIfNeeded: false)
+        XCTAssertEqual(after.items.first { $0.id == item.id }?.isWhollyBlocked, true)
+        #else
+        throw XCTSkip("locked files are a macOS feature")
+        #endif
     }
 
     func testOldConsolesReadPartialAsFailed() throws {

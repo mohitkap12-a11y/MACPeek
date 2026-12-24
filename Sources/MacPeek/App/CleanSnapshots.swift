@@ -40,6 +40,7 @@ enum CleanSnapshots {
             ("apps", sample, [.apps, .containersAndModels], nil),
             ("scanning", CleanReport(scanID: "s0", volume: sample.volume, isScanning: true, phase: "Developer files"), [], nil),
             ("cleaned", sample, [], sampleRun),
+            ("blocked", blockedSample, [.developer], nil),
         ]
         for mode in [AppearanceMode.light, .dark] {
             settings.appearance = mode
@@ -120,6 +121,19 @@ enum CleanSnapshots {
                            volume: CleanVolume(name: "Macintosh HD", totalBytes: 494 * gb, availableBytes: 9 * gb + 400 * mb,
                                                availableForImportantBytes: 16 * gb),
                            fullDiskAccess: false, startedAt: now - 40, finishedAt: now)
+    }
+
+    /// Part of the npm cache belongs to another account, and pip's all of it.
+    static var blockedSample: CleanReport {
+        var report = sample
+        report.items.append(CleanItem(category: .developer, rule: "cache.npm.root", title: "npm cache (partly blocked)",
+                                      detail: "Downloaded packages. npm fetches them again when needed.", path: "/Users/you/.npm/_cacache",
+                                      sizeBytes: 900 * mb, safety: .safe, method: .deleteContents, isSelectedByDefault: true,
+                                      blocked: CleanBlock(bytes: 4_400 * mb, reason: .otherOwner)))
+        report.items.append(CleanItem(category: .developer, rule: "cache.pip", title: "pip cache", detail: "Downloaded Python packages.",
+                                      path: "/Users/you/Library/Caches/pip", sizeBytes: 700 * mb, safety: .safe, method: .infoOnly,
+                                      blocked: CleanBlock(bytes: 700 * mb, reason: .otherOwner)))
+        return report
     }
 
     static var sampleRun: CleanRun {

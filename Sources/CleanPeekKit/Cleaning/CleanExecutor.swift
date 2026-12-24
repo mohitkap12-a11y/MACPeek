@@ -87,16 +87,11 @@ public struct CleanExecutor: Sendable {
     }
 
     private func remove(_ item: CleanItem) async -> CleanItemResult {
-        let fm = FileManager.default
         switch item.method {
         case .delete:
             guard let path = item.path else { return result(item, .failed, "It has no path.") }
-            do {
-                try fm.removeItem(atPath: path)
-                return result(item, .deleted)
-            } catch {
-                return leftBehind(item, path: path, failures: nil, error: error)
-            }
+            guard let error = removeTree(path) else { return result(item, .deleted) }
+            return leftBehind(item, path: path, failures: nil, error: error)
         case .deleteContents, .emptyTrash:
             guard let path = item.path else { return result(item, .failed, "It has no path.") }
             var failures = 0
@@ -104,7 +99,7 @@ public struct CleanExecutor: Sendable {
             for name in FileSizer.children(path) ?? [] {
                 if Task.isCancelled { break }
                 let child = (path as NSString).appendingPathComponent(name)
-                do { try fm.removeItem(atPath: child) } catch {
+                if let error = removeTree(child) {
                     failures += 1
                     lastError = error
                 }
@@ -134,12 +129,38 @@ public struct CleanExecutor: Sendable {
         }
     }
 
+    /// Removes a file or folder and, when something in it can't go, everything else in it. Returns the last error, or nil
+    /// when all of it went. The person's own read-only folders are made writable first; links are removed, not followed.
+    private func removeTree(_ path: String) -> Error? {
+        let fm = FileManager.default
+        let first: Error
+        do {
+            try fm.removeItem(atPath: path)
+            return nil
+        } catch { first = error }
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        guard info.st_mode & S_IFMT == S_IFDIR, !Task.isCancelled else { return first }
+        if info.st_uid == getuid(), info.st_mode & S_IRWXU != S_IRWXU { _ = chmod(path, info.st_mode & 0o7777 | S_IRWXU) }
+        var last: Error?
+        for name in FileSizer.children(path) ?? [] {
+            if Task.isCancelled { return last ?? first }
+            if let error = removeTree((path as NSString).appendingPathComponent(name)) { last = error }
+        }
+        if let last { return last }
+        do {
+            try fm.removeItem(atPath: path)
+            return nil
+        } catch { return error }
+    }
+
     /// A removal that left files behind: `partial` when some space came back, `failed` when none did, with why they
     /// stayed. `failures` is how many of the folder's entries stayed, when it was emptied entry by entry.
     private func leftBehind(_ item: CleanItem, path: String, failures: Int?, error: Error) -> CleanItemResult {
         let left = FileSizer.measure(path).bytes
-        let freed = item.sizeBytes > left ? item.sizeBytes - left : 0
-        let outcome: CleanItemResult.Outcome = freed == 0 ? .failed : left == 0 ? .deleted : .partial
+        let whole = item.sizeBytes + (item.blocked?.bytes ?? 0)
+        let freed = whole > left ? whole - left : 0
+        let outcome: CleanItemResult.Outcome = freed == 0 ? .failed : left == 0 && item.blocked == nil ? .deleted : .partial
         let message = Self.leftBehindMessage(path: path, failures: failures, error: error, foreignOwned: Self.foreignOwned(in: path))
         return result(item, outcome, message, size: freed)
     }
@@ -148,11 +169,10 @@ public struct CleanExecutor: Sendable {
     /// named as the cause, since CleanPeek never uses administrator rights; quitting an app would not help with them.
     static func leftBehindMessage(path: String, failures: Int?, error: Error, foreignOwned: Bool) -> String {
         let what = failures.map { "\($0) \($0 == 1 ? "item" : "items") in this folder" } ?? "Some files"
-        let quoted = "\"" + path.replacingOccurrences(of: "\"", with: "\\\"") + "\""
-        if foreignOwned {
+        if foreignOwned, let command = CleanBlock.Reason.otherOwner.command(for: path) {
             return "\(what) stayed because another user account owns them, often from a command run with sudo. "
                 + "CleanPeek doesn't use administrator rights. Make them yours again in Terminal with "
-                + "sudo chown -R \"$USER\" \(quoted), then clean again."
+                + "\(command), then clean again."
         }
         if isPermissionError(error) {
             return "\(what) stayed because macOS didn't allow removing them (\(error.localizedDescription)). "

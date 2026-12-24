@@ -11,6 +11,15 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
   never with administrator rights, with a time limit of up to 15 minutes, and only when they match the fingerprint
   confirmed in the console. While one runs, the menu-bar menu names it with **Stop Runbook**. Every run is in the
   activity log ([docs/remote.md](docs/remote.md#runbooks)).
+- **CleanPeek finds what it can't remove while it scans.** Folders another account owns (an npm cache after a `sudo npm`),
+  locked files and folders macOS won't open are listed apart, under **Can't be cleaned from here**, with the reason and a
+  command to copy that changes it. They are not ticked and not counted as space you get back. **Check Again** scans
+  again. CleanPeek still never uses administrator rights. `clean.report` items carry this as `blocked`.
+
+### Changed
+- **CleanPeek cleans what it can of a partly blocked folder.** It used to stop at the first file in a subfolder it could
+  not remove; now everything else in it goes. Your own read-only folders, as in Go's module cache, are cleaned too.
+- The label "Deleted" on an item is now **Deletes for good**: it says what a clean will do, not what has happened.
 
 ### Fixed
 - **CleanPeek no longer says an item was deleted when most of it stayed.** An item that only partly went is now

@@ -45,7 +45,8 @@ struct CleanPeekView: View {
             EmptyState(symbol: "checkmark.seal", title: "Nothing to clean",
                        message: "CleanPeek found no caches, developer files or large files worth removing.")
         } else {
-            ForEach(report.categories) { category in CategorySection(category: category) }
+            ForEach(report.categories.filter { !report.listedItems(in: $0).isEmpty }) { category in CategorySection(category: category) }
+            if !report.blockedItems.isEmpty { BlockedSection() }
             if !report.notes.isEmpty || !report.skipped.isEmpty { NotesSection() }
         }
     }
@@ -206,7 +207,7 @@ private struct CategorySection: View {
     @EnvironmentObject private var store: CleanStore
     let category: CleanCategory
 
-    private var items: [CleanItem] { store.report.items(in: category).sorted { $0.sizeBytes > $1.sizeBytes } }
+    private var items: [CleanItem] { store.report.listedItems(in: category).sorted { $0.sizeBytes > $1.sizeBytes } }
     private var isExpanded: Bool { store.expanded.contains(category) }
 
     var body: some View {
@@ -270,7 +271,7 @@ private struct CleanItemRow: View {
                 HStack(spacing: 6) {
                     StatusBadge(text: item.safety.title, tone: item.safety == .safe ? .good : (item.safety == .review ? .warning : .neutral))
                     if item.isRemovable {
-                        Text(item.method == .trash ? "To Trash" : "Deleted").font(.caption2).foregroundStyle(PeekTheme.muted)
+                        Text(item.method == .trash ? "To Trash" : "Deletes for good").font(.caption2).foregroundStyle(PeekTheme.muted)
                     }
                     if item.note == nil, let date = item.lastUsed ?? (item.category == .largeFiles ? item.modified : nil) {
                         Text("Opened \(date, format: .relative(presentation: .named))").font(.caption2).foregroundStyle(PeekTheme.muted)
@@ -289,6 +290,10 @@ private struct CleanItemRow: View {
                         .accessibilityLabel("Show \(item.title) in Finder")
                     }
                 }
+                if let blocked = item.blocked {
+                    Text(blocked.bytes > 0 ? "\(CleanBytes.text(blocked.bytes)) more can't be cleaned from here. See below." : "Some of it can't be cleaned from here. See below.")
+                        .font(.caption2).foregroundStyle(PeekTheme.warningText).fixedSize(horizontal: false, vertical: true)
+                }
                 if let note = item.note {
                     Text(note).font(.caption2).foregroundStyle(PeekTheme.warningText).fixedSize(horizontal: false, vertical: true)
                 }
@@ -297,6 +302,78 @@ private struct CleanItemRow: View {
         .padding(8)
         .background(Color.primary.opacity(store.isSelected(item) ? 0.06 : 0.03), in: RoundedRectangle(cornerRadius: 8))
         .accessibilityElement(children: .contain)
+    }
+}
+
+/// What this account can't remove, set apart from everything that counts as free space, with the command that changes it.
+private struct BlockedSection: View {
+    @EnvironmentObject private var store: CleanStore
+    @State private var copied: String?
+
+    var body: some View {
+        let items = store.report.blockedItems
+        let total = items.reduce(UInt64(0)) { $0 + ($1.blocked?.bytes ?? 0) }
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "lock.fill").foregroundStyle(PeekTheme.amber).frame(width: 20)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Can't be cleaned from here").font(.system(size: 13, weight: .semibold))
+                    Text("Your account isn't allowed to remove these, so they're not counted above. Run the command, then check again.")
+                        .font(.caption).foregroundStyle(PeekTheme.muted).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                if total > 0 { Text(CleanBytes.text(total)).font(.system(size: 12, weight: .medium)).monospacedDigit() }
+            }
+            ForEach(items) { item in
+                if let blocked = item.blocked { row(item, blocked) }
+            }
+            HStack {
+                Spacer()
+                Button("Check Again") { store.rescan() }.controlSize(.small).disabled(store.report.isScanning || store.isCleaning)
+            }
+        }
+        .peekCard()
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(PeekTheme.amber.opacity(0.5)))
+    }
+
+    private func row(_ item: CleanItem, _ blocked: CleanBlock) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Text(item.title).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                StatusBadge(text: blocked.reason.title, tone: .warning)
+                Spacer(minLength: 4)
+                Text(blocked.bytes > 0 ? CleanBytes.text(blocked.bytes) : "Size unknown").font(.system(size: 12)).monospacedDigit()
+            }
+            Text(blocked.reason.explanation).font(.caption).foregroundStyle(PeekTheme.muted).fixedSize(horizontal: false, vertical: true)
+            if let path = item.path {
+                Text(path).font(.caption2).foregroundStyle(PeekTheme.muted).lineLimit(1).truncationMode(.middle).help(path)
+                if let command = blocked.reason.command(for: path) {
+                    HStack(alignment: .top, spacing: 6) {
+                        Text(command).font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Button(copied == item.id ? "Copied" : "Copy") { copy(command, item.id) }
+                            .controlSize(.small)
+                            .accessibilityLabel("Copy the command for \(item.title)")
+                    }
+                    .padding(6)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+                    Text("Run it in Terminal. It deletes nothing.").font(.caption2).foregroundStyle(PeekTheme.muted)
+                }
+            }
+        }
+        .padding(8)
+        .background(Color.primary.opacity(0.03), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func copy(_ command: String, _ id: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(command, forType: .string)
+        copied = id
+        Task {
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if copied == id { copied = nil }
+        }
     }
 }
 

@@ -172,6 +172,14 @@ public actor CleanMonitor {
             // A partly removed item stays listed, so what is left can be cleaned again once its cause is fixed.
             let removed = Set(run.results.filter { $0.outcome == .deleted || $0.outcome == .trashed }.map(\.itemID))
             latest.items.removeAll { removed.contains($0.id) }
+            let partly = Dictionary(run.results.filter { $0.outcome == .partial }.map { ($0.itemID, $0.sizeBytes) }, uniquingKeysWith: { a, _ in a })
+            latest.items = latest.items.map { item in
+                guard let freed = partly[item.id] else { return item }
+                let left = item.sizeBytes > freed ? item.sizeBytes - freed : 0
+                if left > 0 { return item.resized(to: left, blocked: item.blocked) }
+                // All that could go went: only the blocked part is left.
+                return item.blocked.map { item.whollyBlocked($0.reason, bytes: $0.bytes) } ?? item
+            }
             latest.lastRun = run
             if let after = run.availableAfter, let volume = latest.volume {
                 latest.volume = CleanVolume(name: volume.name, totalBytes: volume.totalBytes, availableBytes: after,
