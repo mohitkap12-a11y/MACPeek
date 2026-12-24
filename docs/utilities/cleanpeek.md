@@ -24,6 +24,12 @@ The footer shows what is ticked; the **…** menu ticks the recommended items or
 and shows recent cleans. After a clean, a message says what was deleted and what went to the Trash (empty it to get that
 space back too). Items that went are removed from the list; the rest stay tickable without a new scan.
 
+**Can't be cleaned from here** lists what your account may not remove, found while the sizes are measured: files in a folder
+another account owns (most often left by a command run with sudo, as in an npm cache), locked files, and folders macOS
+won't open. Each has its reason and, where there is one, a Terminal command to copy (`sudo chown -R "$USER" '<path>'` or
+`chflags -R nouchg '<path>'`; neither deletes anything). None of it is ticked or counted. A folder that is only partly
+blocked stays in its group with the size that can go, and a clean removes that part. **Check Again** scans again.
+
 ## Safety
 - A clean uses **item ids from the latest scan**. A scan older than 6 hours, or ids from another scan, are refused.
 - Before removing anything, each path is checked again: it must be inside your home folder (apps: inside an Applications

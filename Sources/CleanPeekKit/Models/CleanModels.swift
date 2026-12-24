@@ -132,6 +132,60 @@ public enum CleanMethod: String, Codable, Sendable {
     }
 }
 
+/// The part of an item this account can't remove, found while its size is measured. CleanPeek cleans the rest.
+public struct CleanBlock: Equatable, Codable, Sendable {
+    public enum Reason: String, Codable, Sendable {
+        /// In a folder another account owns, most often root after a command run with sudo.
+        case otherOwner
+        /// Locked in Finder (the `uchg` flag).
+        case locked
+        /// macOS did not let this account look inside.
+        case notReadable
+
+        public init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Reason(rawValue: raw) ?? .notReadable
+        }
+
+        public var title: String {
+            switch self {
+            case .otherOwner: return "Owned by another account"
+            case .locked: return "Locked"
+            case .notReadable: return "Protected"
+            }
+        }
+
+        public var explanation: String {
+            switch self {
+            case .otherOwner: return "Some folders inside belong to another account, usually after a command was run with sudo."
+            case .locked: return "Files inside are locked, so macOS keeps them."
+            case .notReadable: return "macOS doesn't let your account look inside."
+            }
+        }
+
+        /// What the person can run in Terminal so CleanPeek can clean it. It deletes nothing. Nil when there is none.
+        public func command(for path: String) -> String? {
+            switch self {
+            case .otherOwner: return "sudo chown -R \"$USER\" \(Self.quoted(path))"
+            case .locked: return "chflags -R nouchg \(Self.quoted(path))"
+            case .notReadable: return nil
+            }
+        }
+
+        /// Single quotes, so nothing in a folder's name is run by the shell.
+        static func quoted(_ path: String) -> String { "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+    }
+
+    /// How much stays. 0 when it could not be measured.
+    public let bytes: UInt64
+    public let reason: Reason
+
+    public init(bytes: UInt64, reason: Reason) {
+        self.bytes = bytes
+        self.reason = reason
+    }
+}
+
 /// One thing that can be removed (or, for `openPeek` and `infoOnly`, only looked at).
 public struct CleanItem: Identifiable, Equatable, Codable, Sendable {
     /// Stable for the same thing across scans: the rule and the path (or simulator id).
@@ -161,11 +215,15 @@ public struct CleanItem: Identifiable, Equatable, Codable, Sendable {
     public let note: String?
     /// Duplicates: the set it belongs to (the kept copy's path).
     public let group: String?
+    /// What this account can't remove of it. `sizeBytes` is then only what can go; when nothing can, the item is
+    /// `infoOnly`, with its whole size. Nil in reports from before MacPeek 2.7.
+    public let blocked: CleanBlock?
 
     public init(id: String? = nil, category: CleanCategory, rule: String, title: String, detail: String, path: String?,
                 relatedPaths: [String] = [], sizeBytes: UInt64, fileCount: Int? = nil, lastUsed: Date? = nil,
                 modified: Date? = nil, safety: CleanSafety, method: CleanMethod, target: String? = nil,
-                isSelectedByDefault: Bool = false, note: String? = nil, group: String? = nil) {
+                isSelectedByDefault: Bool = false, note: String? = nil, group: String? = nil,
+                blocked: CleanBlock? = nil) {
         self.id = id ?? CleanItem.makeID(rule: rule, key: path ?? target ?? title)
         self.category = category
         self.rule = rule
@@ -183,7 +241,31 @@ public struct CleanItem: Identifiable, Equatable, Codable, Sendable {
         self.isSelectedByDefault = isSelectedByDefault && method.isRemovable && safety != .personal
         self.note = note
         self.group = group
+        self.blocked = blocked
     }
+
+    /// The item with `block` set apart: what can go stays cleanable, unless it is less than `minimum`.
+    func setting(_ block: CleanBlock, minimum: UInt64) -> CleanItem {
+        let left = sizeBytes > block.bytes ? sizeBytes - block.bytes : 0
+        // Without a size for what is blocked, the measured rest can still go.
+        return left > 0 && left >= minimum ? resized(to: left, blocked: block) : whollyBlocked(block.reason, bytes: sizeBytes)
+    }
+
+    func resized(to bytes: UInt64, blocked: CleanBlock?) -> CleanItem {
+        CleanItem(id: id, category: category, rule: rule, title: title, detail: detail, path: path, relatedPaths: relatedPaths,
+                  sizeBytes: bytes, fileCount: fileCount, lastUsed: lastUsed, modified: modified, safety: safety, method: method,
+                  target: target, isSelectedByDefault: isSelectedByDefault, note: note, group: group, blocked: blocked)
+    }
+
+    func whollyBlocked(_ reason: CleanBlock.Reason, bytes: UInt64) -> CleanItem {
+        CleanItem(id: id, category: category, rule: rule, title: title, detail: detail, path: path, relatedPaths: relatedPaths,
+                  sizeBytes: bytes, fileCount: fileCount, lastUsed: lastUsed, modified: modified, safety: safety, method: .infoOnly,
+                  target: target, note: "Can't be cleaned from here. " + reason.explanation, group: group,
+                  blocked: CleanBlock(bytes: bytes, reason: reason))
+    }
+
+    /// Nothing of it can be removed by this account.
+    public var isWhollyBlocked: Bool { blocked != nil && method == .infoOnly }
 
     public static func makeID(rule: String, key: String) -> String {
         // FNV-1a: short, stable across runs and platforms (Hasher is seeded per process).
@@ -298,6 +380,14 @@ public struct CleanReport: Equatable, Codable, Sendable {
     public var hasScanned: Bool { finishedAt != nil }
 
     public func items(in category: CleanCategory) -> [CleanItem] { items.filter { $0.category == category } }
+
+    /// What `items(in:)` lists apart from items nothing can be removed of, which `blockedItems` holds.
+    public func listedItems(in category: CleanCategory) -> [CleanItem] { items(in: category).filter { !$0.isWhollyBlocked } }
+
+    /// Items this account can't remove, or not all of, largest first.
+    public var blockedItems: [CleanItem] {
+        items.filter { $0.blocked != nil }.sorted { ($0.blocked?.bytes ?? 0) > ($1.blocked?.bytes ?? 0) }
+    }
 
     /// Groups with something in them, in screen order.
     public var categories: [CleanCategory] { CleanCategory.allCases.filter { category in items.contains { $0.category == category } } }

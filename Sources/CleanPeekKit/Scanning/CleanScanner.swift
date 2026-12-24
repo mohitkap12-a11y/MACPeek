@@ -44,7 +44,7 @@ public struct CleanScanner: Sendable {
             await update(CleanScanUpdate(phase: name))
             var result = await phase(&state)
             result.skipped += state.takeUnanswered()
-            result.items = result.items.filter { $0.sizeBytes > 0 || $0.method == .simulatorRuntime }
+            result.items = result.items.filter { $0.sizeBytes > 0 || $0.method == .simulatorRuntime }.map { state.settingBlockApart($0) }
             report.items += result.items
             report.skipped += result.skipped
             report.notes += result.notes
@@ -94,6 +94,8 @@ struct ScanState {
     var claimed = Set<String>()
     /// Full Disk Access: Downloads, Desktop, Documents, Mail and backups may be opened without a prompt.
     var canOpenGuarded = false
+    /// What this account can't remove, by the path that was measured.
+    private var blocks: [String: CleanBlock] = [:]
     /// Folders that did not answer in time since the last phase handed its results over.
     private var unanswered: [CleanSkip] = []
     private let fm = FileManager.default
@@ -123,12 +125,28 @@ struct ScanState {
     mutating func sized(_ path: String) -> FileMeasure {
         let environment = self.environment
         if let measure = Bounded.run(idleLimit: settings.folderTimeLimit, { flag in environment.measure(path, flag) }) {
+            if let block = measure.block { blocks[path] = block }
             return measure
         }
         if !Task.isCancelled {
             unanswered.append(CleanSkip(title: CleanPaths.display(path, home: home), path: path, reason: .noAnswer))
         }
         return FileMeasure()
+    }
+
+    /// Splits off what this account can't remove, so it is neither ticked nor promised as free space.
+    func settingBlockApart(_ item: CleanItem) -> CleanItem {
+        guard let path = item.path else { return item }
+        switch item.method {
+        case .delete, .deleteContents, .emptyTrash:
+            // A few stray files are not worth ticking on their own.
+            return blocks[path].map { item.setting($0, minimum: min(settings.minimumItemBytes, item.sizeBytes)) } ?? item
+        case .trash:
+            // Moving takes the whole thing, whatever is inside.
+            return FileSizer.moveBlock(path).map { item.whollyBlocked($0, bytes: item.sizeBytes) } ?? item
+        case .simulatorDevice, .simulatorRuntime, .openPeek, .infoOnly:
+            return item
+        }
     }
 
     mutating func takeUnanswered() -> [CleanSkip] {
