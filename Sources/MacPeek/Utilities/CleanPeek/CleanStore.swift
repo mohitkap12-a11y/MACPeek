@@ -61,7 +61,7 @@ final class CleanStore: ObservableObject {
             selectionScanID = report.scanID
             selection = report.defaultSelection
         } else {
-            selection = selection.intersection(Set(report.items.map(\.id)))
+            selection = selection.intersection(Set(report.items.filter(\.isRemovable).map(\.id)))
         }
         if lastRun == nil { lastRun = report.lastRun }
     }
