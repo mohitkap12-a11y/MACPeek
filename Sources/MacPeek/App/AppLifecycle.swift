@@ -239,7 +239,7 @@ final class AppLifecycle: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        monitor?.save()
+        monitor?.quit()
     }
 }
 #endif

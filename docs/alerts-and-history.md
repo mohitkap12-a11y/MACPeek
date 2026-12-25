@@ -1,6 +1,6 @@
 # Alerts, the menu-bar readout and history
 
-MacPeek's Peeks only work while you look at them. Three features work while you don't, all driven by one background
+MacPeek's Peeks only work while you look at them. These features work while you don't, all driven by one background
 monitor (`VitalsMonitor`, logic in `Sources/VitalsKit`):
 
 | Feature | Default | What it costs |
@@ -9,7 +9,10 @@ monitor (`VitalsMonitor`, logic in `Sources/VitalsKit`):
 | **History** (24 hours) | On | The same reads; sensors every 5 s; the GPU (`ioreg`) every 30 s; a small file saved every 5 min |
 | **Menu-bar readout** | Off | The same reads at the refresh interval (at most every 5 s); the GPU every tick if shown |
 
-With all three off the monitor does nothing at all: no timer, no reads. Nothing it produces leaves the Mac unless a device
+While Remote management is on, the same monitor records [incidents](incidents.md) for MacPeek Remote (`ps` and a process
+scan every 20 s).
+
+With all of them off the monitor does nothing at all: no timer, no reads. Nothing it produces leaves the Mac unless a device
 of the Mac's own MacPeek Remote account asks for it (`vitals.history`, `alerts.recent`, see [remote.md](remote.md)).
 
 ## Alerts

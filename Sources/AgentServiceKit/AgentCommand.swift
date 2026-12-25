@@ -145,7 +145,7 @@ public enum AgentCommand: Equatable, Sendable {
             Requests last 30 minutes; Ctrl-C cancels. The agent pauses while you log in and starts again afterwards.
             """
         case "set":
-            let rows = AgentConfig.Key.allCases.map { "  \($0.rawValue.padding(toLength: 12, withPad: " ", startingAt: 0)) \($0.help)" }
+            let rows = AgentConfig.Key.allCases.map { "  \($0.rawValue.padding(toLength: 14, withPad: " ", startingAt: 0)) \($0.help)" }
             return "Usage: sudo macpeek-agent set KEY VALUE\n\n" + rows.joined(separator: "\n")
                 + "\n\nExamples:\n  sudo macpeek-agent set actions on\n  sudo macpeek-agent set tunnels 22,3000\n  sudo macpeek-agent set name \"Lab 3 · Bench 12\""
                 + "\n\nadmin-installs starts a small root helper that runs only macOS updates, Homebrew casks and global npm"

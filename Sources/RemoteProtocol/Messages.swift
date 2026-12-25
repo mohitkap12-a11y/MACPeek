@@ -72,6 +72,15 @@ public struct Operation: RawRepresentable, Hashable, Codable, Sendable, Expressi
     /// The alerts the Mac raised itself (runaway processes, memory growth, pressure, swap, network, heat), newest first.
     /// Answer: `[AlertEvent]`. Unavailable while the person has alerts turned off.
     public static let alerts: Operation = "alerts.recent"
+    /// What went wrong on this Mac in the last 30 days, with what was running: spikes, crashes and restarts nobody asked for.
+    /// Body: `IncidentsRequest`; answer: `[Incident]`, newest first, without samples. Unavailable while the person has
+    /// incidents turned off. MacPeek 2.7 and later.
+    public static let incidents: Operation = "incidents.list"
+    /// One incident with its samples. Body: `IncidentRequest`; answer: `Incident`.
+    public static let incident: Operation = "incidents.get"
+    /// The full crash or panic report of one incident, read from macOS's own file now. Body: `IncidentRequest`; answer:
+    /// `IncidentReportText`.
+    public static let incidentReport: Operation = "incidents.report"
     public static let freePort: Operation = "ports.free"
     /// Starts, stops, restarts, pauses, resumes or removes one container. Body: `ContainerActionRequest`.
     public static let containerAction: Operation = "containers.action"
@@ -125,7 +134,7 @@ public struct Operation: RawRepresentable, Hashable, Codable, Sendable, Expressi
                                             .dnsConfiguration, .dnsProbe, .networkExtras, .dnsOverrides, .bluetooth,
                                             .processOrigin, .processOpenFiles, .containers, .images, .gpu, .models, .modelLibrary, .diskIO,
                                             .sensors, .vitalsHistory, .alerts, .batchPreflight, .batchStatus, .updates,
-                                            .cleanReport, .cleanHistory, .runbookStatus]
+                                            .cleanReport, .cleanHistory, .runbookStatus, .incidents, .incident, .incidentReport]
     public static let actions: [Operation] = [.freePort, .quitProcess, .containerAction, .imageRemove, .containerRun,
                                               .batchStart, .batchCancel, .modelAction, .cleanRun, .runbookStart, .runbookCancel]
     /// Account operations: answered by the agent itself, not gated by "Allow actions".
@@ -272,14 +281,17 @@ public struct MacServices: Equatable, Codable, Sendable {
     public var alerts: Bool?
     /// "Allow runbooks". Nil from a MacPeek before 2.7.
     public var allowRunbooks: Bool?
+    /// Whether the Mac records incidents. Nil from a MacPeek before 2.7.
+    public var incidents: Bool?
 
     public static let app = "app"
     public static let agent = "agent"
 
     public init(host: String, allowActions: Bool, allowInstalls: Bool, allowFromAnywhere: Bool, tunnels: TunnelPolicy,
                 remoteLogin: Bool? = nil, history: Bool? = nil, alerts: Bool? = nil, allowAdminInstalls: Bool? = nil,
-                allowRunbooks: Bool? = nil) {
+                allowRunbooks: Bool? = nil, incidents: Bool? = nil) {
         self.host = host
+        self.incidents = incidents
         self.allowRunbooks = allowRunbooks
         self.allowAdminInstalls = allowAdminInstalls
         self.allowActions = allowActions
@@ -409,6 +421,26 @@ public struct VitalsHistoryRequest: Equatable, Codable, Sendable {
         self.since = since
         self.maximumCount = maximumCount
     }
+}
+
+/// `incidents.list`: the incidents that ended after `since`.
+public struct IncidentsRequest: Equatable, Codable, Sendable {
+    public let since: Date
+
+    public init(since: Date) { self.since = since }
+}
+
+/// `incidents.get` and `incidents.report`.
+public struct IncidentRequest: Equatable, Codable, Sendable {
+    public let id: UUID
+
+    public init(id: UUID) { self.id = id }
+}
+
+public struct IncidentReportText: Equatable, Codable, Sendable {
+    public let text: String
+
+    public init(text: String) { self.text = text }
 }
 
 /// `workspace.status`, and the answer to `workspace.revocations`.

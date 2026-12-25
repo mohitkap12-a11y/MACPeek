@@ -72,6 +72,9 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(try? JSONEncoder().encode(alertSettings), forKey: "alerts.settings") }
     }
     /// The 24-hour history of CPU, memory, network, GPU and temperature, kept on this Mac.
+    /// Incidents are recorded only while Remote management is on (`VitalsMonitor.remoteIsOn`): MacPeek Remote shows them.
+    @Published var incidentsEnabled: Bool { didSet { defaults.set(incidentsEnabled, forKey: "incidents.enabled") } }
+    @Published var incidentReports: Bool { didSet { defaults.set(incidentReports, forKey: "incidents.reports") } }
     @Published var historyEnabled: Bool { didSet { defaults.set(historyEnabled, forKey: "history.enabled") } }
     /// What the menu-bar readout shows next to the icon. Empty (the default) shows the icon only.
     @Published var menuBarMetrics: [MenuBarMetric] {
@@ -116,6 +119,8 @@ final class AppSettings: ObservableObject {
         colorBlindStatus = defaults.object(forKey: "theme.colorBlind") as? Bool ?? false
         alertsEnabled = defaults.object(forKey: "alerts.enabled") as? Bool ?? true
         alertSettings = defaults.data(forKey: "alerts.settings").flatMap { try? JSONDecoder().decode(AlertSettings.self, from: $0) } ?? .default
+        incidentsEnabled = defaults.object(forKey: "incidents.enabled") as? Bool ?? true
+        incidentReports = defaults.object(forKey: "incidents.reports") as? Bool ?? true
         historyEnabled = defaults.object(forKey: "history.enabled") as? Bool ?? true
         menuBarMetrics = (defaults.stringArray(forKey: "menuBar.metrics") ?? []).compactMap(MenuBarMetric.init(rawValue:))
         if let saved = defaults.data(forKey: "menuBar.style").flatMap({ try? JSONDecoder().decode(MenuBarStyle.self, from: $0) }) {

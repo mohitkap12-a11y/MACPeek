@@ -120,7 +120,8 @@ process the console saw and are answered only while that PID still belongs to it
 `VitalsHistoryRequest { since, maximumCount }`, capped at 1,440 points: the Mac's own 24-hour history, unavailable while the
 person has history off) and `alerts.recent` (the alerts the Mac raised itself, newest first, unavailable while alerts are
 off; a console sends `AlertsRequest { generation }` and gets only the alert kinds it knows, so an older console never
-sees one it cannot decode), `clean.report` (body `CleanReportRequest { refresh }`: CleanPeek's latest scan, starting
+sees one it cannot decode), `incidents.list`, `incidents.get` and `incidents.report` (what was running when something went
+wrong, and the full crash or panic report on request: [incidents.md](incidents.md#protocol)), `clean.report` (body `CleanReportRequest { refresh }`: CleanPeek's latest scan, starting
 one when there is none from the last 6 hours; while a scan runs the answer says so and keeps the previous items) and
 `clean.history` (the last cleans). Container logs are not offered remotely. Actions are `ports.free`, `processes.quit` and
 `containers.action` (start, stop, restart, pause, resume or remove one container; the container ID must be 12–64 hex

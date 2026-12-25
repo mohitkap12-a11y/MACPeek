@@ -48,6 +48,15 @@ final class VitalsMonitor: ObservableObject {
     private let file: VitalsHistoryFile?
     private let defaults: UserDefaults
     let notifier = AlertNotifier()
+    /// What was running when something went wrong, for MacPeek Remote (docs/incidents.md).
+    let incidents: IncidentRecorder?
+    /// How many incidents are kept and how much room they take, for Settings.
+    @Published private(set) var incidentUsage: (count: Int, bytes: UInt64) = (0, 0)
+    /// Set by `RemoteManagementController`: nobody but a console can see incidents, so without one none are recorded.
+    @Published var remoteIsOn = false {
+        didSet { if remoteIsOn != oldValue, hasStarted { reconfigure() } }
+    }
+    private var hasStarted = false
 
     private var engine = AlertEngine()
     private var processSampler = ProcessCPUSampler()
@@ -73,6 +82,7 @@ final class VitalsMonitor: ObservableObject {
         self.gpuReader = gpuReader
         self.file = file
         self.defaults = defaults
+        incidents = file.map { IncidentRecorder(sources: .system(), folder: $0.url.deletingLastPathComponent().appendingPathComponent("incidents", isDirectory: true)) }
         alertsSeenAt = defaults.object(forKey: "alerts.seenAt") as? Date ?? .distantPast
         recentAlerts = defaults.data(forKey: "alerts.recent")
             .flatMap { try? JSONDecoder().decode([AlertEvent].self, from: $0) } ?? []
@@ -88,24 +98,37 @@ final class VitalsMonitor: ObservableObject {
             .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.reconfigure() }
             .store(in: &observers)
+        hasStarted = true
         reconfigure()
     }
 
     var historyEnabled: Bool { settings.historyEnabled }
     var alertsEnabled: Bool { settings.alertsEnabled }
 
-    private var isNeeded: Bool { settings.alertsEnabled || settings.historyEnabled || !settings.menuBarMetrics.isEmpty }
+    private var isNeeded: Bool { settings.alertsEnabled || settings.historyEnabled || !settings.menuBarMetrics.isEmpty || recordsIncidents }
+
+    var recordsIncidents: Bool { remoteIsOn && settings.incidentsEnabled && incidents != nil }
 
     private var interval: TimeInterval {
         settings.menuBarMetrics.isEmpty ? Self.tickSeconds : min(settings.refreshInterval, Self.tickSeconds)
     }
 
     private var configuredInterval: TimeInterval?
+    private var incidentsTask: Task<Void, Never>?
 
     private func reconfigure() {
         if !settings.historyEnabled, !history.isEmpty {
             history.clear()
             file?.delete()
+        }
+        if let incidents {
+            let isOn = recordsIncidents, reports = settings.incidentReports
+            // One after the other, in the order the person made the changes.
+            let earlier = incidentsTask
+            incidentsTask = Task {
+                await earlier?.value
+                await incidents.configure(isOn: isOn, includesReports: reports)
+            }
         }
         guard isNeeded else {
             stop()
@@ -140,8 +163,30 @@ final class VitalsMonitor: ObservableObject {
         engine = AlertEngine()
     }
 
-    /// Saves the history now (when MacPeek quits).
-    func save() {
+    /// MacPeek quits: saves the history, and writes down that it stopped properly, so the next start does not take a
+    /// restart in between for a crash. Waits a moment at most: macOS may be shutting down.
+    func quit() {
+        save()
+        guard let incidents, recordsIncidents else { return }
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            await incidents.stop()
+            done.signal()
+        }
+        _ = done.wait(timeout: .now() + 2)
+    }
+
+    func refreshIncidentUsage() async {
+        guard let incidents else { return }
+        incidentUsage = await incidents.usage()
+    }
+
+    func deleteIncidents() async {
+        await incidents?.deleteAll()
+        await refreshIncidentUsage()
+    }
+
+    private func save() {
         guard settings.historyEnabled, let file else { return }
         do { try file.save(history) } catch { Log.vitals.error("saving history failed: \(error.localizedDescription, privacy: .public)") }
         lastSave = Date()
@@ -213,7 +258,7 @@ final class VitalsMonitor: ObservableObject {
         let menuGPU = settings.menuBarMetrics.contains(.gpu)
         let wantsGPU = (menuGPU || settings.historyEnabled)
             && (lastGPU.map { now.timeIntervalSince($0.date) >= (menuGPU ? 0 : Self.gpuSeconds) } ?? true)
-        let wantsSensors = settings.historyEnabled || settings.menuBarMetrics.contains(.temperature)
+        let wantsSensors = settings.historyEnabled || recordsIncidents || settings.menuBarMetrics.contains(.temperature)
         let cpuReader = cpuReader, memoryReader = memoryReader, countersReader = countersReader
         let processReader = processReader, sensorReader = sensorReader, gpuReader = gpuReader
 
@@ -283,6 +328,7 @@ final class VitalsMonitor: ObservableObject {
             if cpuTrend.count > 24 { cpuTrend.removeFirst(cpuTrend.count - 24) }
         }
         latest = sample
+        if recordsIncidents, let incidents { Task { await incidents.offer(sample) } }
 
         if settings.historyEnabled {
             history.record(sample)

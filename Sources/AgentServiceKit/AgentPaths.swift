@@ -53,6 +53,7 @@ public struct AgentPaths: Equatable, Sendable {
     public var statusFile: URL { data.appendingPathComponent("status.json") }
     public var historyFile: URL { data.appendingPathComponent("history.json") }
     public var alertsFile: URL { data.appendingPathComponent("alerts.json") }
+    public var incidentsFolder: URL { data.appendingPathComponent("incidents", isDirectory: true) }
     public var membershipFile: URL { data.appendingPathComponent("workspace.json") }
     public var logFile: String { (logDirectory as NSString).appendingPathComponent("agent.log") }
     public var adminPolicyFile: URL { URL(fileURLWithPath: adminDirectory, isDirectory: true).appendingPathComponent("policy.json") }

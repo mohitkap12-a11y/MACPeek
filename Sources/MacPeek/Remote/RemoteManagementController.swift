@@ -64,6 +64,7 @@ final class RemoteManagementController: ObservableObject {
         allowRunbooks = defaults.bool(forKey: "remote.allowRunbooks")
         adminHelperStatus = AdminInstallsHelper.status
         tunnels = defaults.data(forKey: "remote.tunnels").flatMap { try? JSONDecoder().decode(TunnelPolicy.self, from: $0) } ?? .off
+        vitals?.remoteIsOn = isEnabled
         if isEnabled { start() }
     }
 
@@ -90,6 +91,7 @@ final class RemoteManagementController: ObservableObject {
     func setEnabled(_ enabled: Bool) {
         guard enabled != isEnabled else { return }
         isEnabled = enabled
+        vitals?.remoteIsOn = enabled
         defaults.set(enabled, forKey: "remote.enabled")
         if enabled { start() } else { stop() }
     }
@@ -267,6 +269,7 @@ final class RemoteManagementController: ObservableObject {
         } catch {
             self.error = "Could not load this Mac's identity from the Keychain."
             isEnabled = false
+            vitals?.remoteIsOn = false
             defaults.set(false, forKey: "remote.enabled")
         }
     }
@@ -291,6 +294,7 @@ final class RemoteManagementController: ObservableObject {
                 return vitals.recentAlerts
             }
         }
+        readers.incidents = vitals.incidents
         readers.historyAndAlerts = { await MainActor.run { (history: vitals.historyEnabled, alerts: vitals.alertsEnabled) } }
         return readers
     }
