@@ -69,6 +69,8 @@ Same switches as the app's Remote Management, same defaults: everything that cha
 | `role` | view / act: the most the account's devices may do | act |
 | `history` | on / off: 24 h of vitals for the History tab | on |
 | `alerts` | on / off: default alert rules | on |
+| `incidents` | on / off: what was running when memory ran out, an app crashed or the Mac restarted by itself ([incidents.md](incidents.md)) | on |
+| `crash-reports` | on / off (needs `incidents`): the reason from macOS's crash and panic reports | on |
 | `auto-update` | on / off: daily, from a root job `app.macpeek.agent.updater` | on |
 
 Settings are in `agent.json` and apply within five seconds; `name` and `role` restart the agent.
@@ -94,7 +96,7 @@ Macs managed with MDM can get it from a Privacy Preferences Policy Control profi
 | `/usr/local/bin/macpeek-agent` | the command and the daemon |
 | `/Library/LaunchDaemons/app.macpeek.agent.plist` | runs `macpeek-agent run` at boot as the installing admin |
 | `/Library/LaunchDaemons/app.macpeek.agent.updater.plist` | daily `macpeek-agent update --auto` (only while auto-update is on) |
-| `/Library/Application Support/MacPeek Agent/` | `identity.json`, `agent.json`, `workspace.json`, `activity-log.json`, `history.json`, `alerts.json`, `status.json` (0700, owned by the agent's user) |
+| `/Library/Application Support/MacPeek Agent/` | `identity.json`, `agent.json`, `workspace.json`, `activity-log.json`, `history.json`, `alerts.json`, `incidents/`, `status.json` (0700, owned by the agent's user) |
 | `/Library/Logs/MacPeek Agent/agent.log` | the log |
 | `/Library/LaunchDaemons/app.macpeek.agent.admin.plist` | the root helper `macpeek-agent admin-helper` (only while admin installs are on) |
 | `/Library/Application Support/MacPeek Agent Admin/policy.json` | admin installs on/off and the agent's user (0644, owned by root) |

@@ -34,7 +34,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .menuBar: return "What MacPeek shows in the menu bar, and how it looks."
         case .utilities: return "Choose which utilities appear in MacPeek."
         case .alerts: return "What MacPeek watches for, and when it tells you."
-        case .history: return "The last 24 hours of readings, kept on this Mac."
+        case .history: return "The last 24 hours of readings, and what was running when something went wrong."
         case .processes: return "How process lists are grouped and how quitting works."
         case .remote: return "Let MacPeek Remote see, and if you allow, act on this Mac."
         case .updates: return "How MacPeek keeps itself, and your apps, up to date."
@@ -65,7 +65,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .menuBar: return ["look", "capsule", "glow", "terminal", "traffic", "quiet", "trend", "sparkline", "readout", "cpu", "memory", "network", "gpu", "temperature", "icon", "colour", "color", "font", "style", "meter", "preset", "customize", "customise"]
         case .utilities: return ["peek", "enable", "disable", "manage"]
         case .alerts: return ["notification", "runaway", "leak", "pressure", "swap", "hot", "thermal"]
-        case .history: return ["24 hours", "chart", "delete"]
+        case .history: return ["24 hours", "chart", "delete", "incidents", "crash", "panic", "restart"]
         case .processes: return ["kill", "quit", "helper", "group", "confirm"]
         case .remote: return ["account", "relay", "tunnel", "ssh", "anywhere", "permissions", "actions", "installs", "fingerprint"]
         case .updates: return ["sparkle", "version", "preview", "beta", "updatepeek", "administrator", "admin", "password", "homebrew", "npm", "macos"]

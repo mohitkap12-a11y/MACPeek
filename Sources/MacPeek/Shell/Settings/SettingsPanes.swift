@@ -155,6 +155,7 @@ struct HistorySettingsPane: View {
     @EnvironmentObject private var router: UtilityRouter
     @EnvironmentObject private var monitor: VitalsMonitor
     @State private var confirmingClear = false
+    @State private var confirmingIncidents = false
 
     var body: some View {
         Form {
@@ -179,14 +180,64 @@ struct HistorySettingsPane: View {
                     }
                 }
             }
+            incidentsSection
         }
         .settingsForm()
+        .task { await monitor.refreshIncidentUsage() }
+        .confirmationDialog("Delete every incident on this Mac?", isPresented: $confirmingIncidents, titleVisibility: .visible) {
+            Button("Delete All", role: .destructive) { Task { await monitor.deleteIncidents() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This can't be undone. They disappear from MacPeek Remote too. macOS keeps its own crash and panic reports.")
+        }
         .confirmationDialog("Delete the last 24 hours of history?", isPresented: $confirmingClear, titleVisibility: .visible) {
             Button("Delete history", role: .destructive) { monitor.clearHistory() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This can't be undone. MacPeek starts collecting again straight away.")
         }
+    }
+}
+
+private extension HistorySettingsPane {
+    @ViewBuilder var incidentsSection: some View {
+        Section {
+            Toggle(isOn: $settings.incidentsEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Record incidents")
+                    Text(monitor.remoteIsOn ? "Notes the busiest apps every 20 seconds. Stays on this Mac until your console asks for it."
+                         : "Starts when Remote management is on: incidents are shown in MacPeek Remote.")
+                        .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
+                }
+            }
+            Toggle(isOn: $settings.incidentReports) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Include crash and panic reports")
+                    Text("Keeps the app, the time and the reason. The full report is fetched only when you open it.")
+                        .font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
+                }
+            }
+            .disabled(!settings.incidentsEnabled)
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Stored on this Mac")
+                    Text(incidentUsageText).font(.system(size: 11.5)).foregroundStyle(PeekTheme.muted)
+                }
+                Spacer()
+                Button("Delete All…", role: .destructive) { confirmingIncidents = true }
+                    .disabled(monitor.incidentUsage.count == 0)
+            }
+        } header: {
+            Text("Incidents")
+        } footer: {
+            SettingsFootnote("What was running when memory ran out, the Mac ran hot, an app crashed or the Mac restarted by itself. Recorded: app names with their CPU and memory, and the Mac's temperature and power. Never window titles, file names, web addresses or what you type. MacPeek Remote shows them with Pro and Ultra.")
+        }
+    }
+
+    var incidentUsageText: String {
+        let usage = monitor.incidentUsage
+        guard usage.count > 0 else { return "No incidents. They are kept for 30 days." }
+        return "\(usage.count) incident\(usage.count == 1 ? "" : "s"), \(ByteCountText.storage(Int64(usage.bytes))). Older than 30 days are removed."
     }
 }
 
@@ -275,7 +326,7 @@ struct PrivacySettingsPane: View {
                 PrivacyRow(symbol: "person.crop.circle.badge.xmark", title: "No account, no telemetry",
                            text: "Everything MacPeek shows is worked out on this Mac. Nothing is sent to MacPeek.")
                 PrivacyRow(symbol: "lock.shield", title: "Readings stay on this Mac",
-                           text: "Alerts, the menu-bar readings and history never leave this Mac, except to devices of this Mac's MacPeek Remote account if you turn Remote Management on.")
+                           text: "Alerts, the menu-bar readings, history and incidents never leave this Mac, except to devices of this Mac's MacPeek Remote account if you turn Remote Management on.")
             }
             Section {
                 PrivacyRow(symbol: "arrow.down.circle", title: "Update checks",

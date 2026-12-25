@@ -56,6 +56,8 @@ public struct AgentReaders: Sendable {
     public var alerts: @Sendable () async throws -> [AlertEvent] = { throw RemoteError(.unavailable, "This Mac does not raise alerts.") }
     /// Whether history and alerts are on, for `Capabilities.services`. Nil: this host has no such switches.
     public var historyAndAlerts: @Sendable () async -> (history: Bool, alerts: Bool)? = { nil }
+    /// What went wrong on this Mac (`IncidentRecorder`). Nil: this host records none.
+    public var incidents: IncidentRecorder?
     /// Whether macOS Remote Login (sshd) is on. Nil when it cannot be read.
     public var remoteLogin: @Sendable () -> Bool? = { RemoteLogin.isOn() }
     /// What is out of date (UpdatePeek): answers at once, checking in the background. `refresh` asks for a new check.
@@ -289,7 +291,14 @@ public struct RequestHandler: Sendable {
         return MacServices(host: host, allowActions: settings.allowActions, allowInstalls: settings.allowInstalls,
                            allowFromAnywhere: settings.allowFromAnywhere, tunnels: settings.tunnels,
                            remoteLogin: readers.remoteLogin(), history: extras?.history, alerts: extras?.alerts,
-                           allowAdminInstalls: settings.allowAdminInstalls, allowRunbooks: settings.allowRunbooks)
+                           allowAdminInstalls: settings.allowAdminInstalls, allowRunbooks: settings.allowRunbooks,
+                           incidents: await readers.incidents?.isOn)
+    }
+
+    private func incidentRecorder() async throws -> IncidentRecorder {
+        guard let recorder = readers.incidents else { throw RemoteError(.unavailable, "This Mac does not record incidents.") }
+        guard await recorder.isOn else { throw RemoteError(.unavailable, "Incidents are turned off on this Mac.") }
+        return recorder
     }
 
     private func read(_ request: Envelope, console: PairedConsole, settings: RemoteSettings) async throws -> Envelope {
@@ -345,6 +354,19 @@ public struct RequestHandler: Sendable {
             // A console that names no generation is older than the low-disk alert: leave out kinds it can't decode.
             let generation = (try? request.body(AlertsRequest.self))?.generation ?? 1
             return try request.response(try await readers.alerts().filter { $0.kind.generation <= generation })
+        case .incidents:
+            let since = try request.body(IncidentsRequest.self).since
+            return try request.response(try await incidentRecorder().incidents(since: since))
+        case .incident:
+            guard let incident = try await incidentRecorder().incident(request.body(IncidentRequest.self).id) else {
+                throw RemoteError(.unavailable, "This incident is no longer on the Mac.")
+            }
+            return try request.response(incident)
+        case .incidentReport:
+            guard let text = try await incidentRecorder().reportText(request.body(IncidentRequest.self).id) else {
+                throw RemoteError(.unavailable, "macOS has removed this report, or reports are turned off on this Mac.")
+            }
+            return try request.response(IncidentReportText(text: text))
         case .cleanReport:
             let body = (try? request.body(CleanReportRequest.self)) ?? CleanReportRequest()
             return try request.response(try await readers.cleanReport(body.refresh))

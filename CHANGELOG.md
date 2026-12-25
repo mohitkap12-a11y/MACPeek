@@ -5,6 +5,13 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 ## [Unreleased]
 
 ### Added
+- **Incidents** (shown in MacPeek Remote Pro and Ultra): what was running when something went wrong. Every 20 seconds
+  MacPeek notes the busiest apps with their CPU and memory; when memory or swap runs out, the CPU is flat out, the Mac
+  runs hot or draws far more power than usual, an app crashes, or the Mac restarts by itself, it keeps the 10 minutes
+  before and 5 minutes after. A restart gets the reason from macOS's panic report, or is listed as "Stopped without
+  shutting down". Recorded while Remote management is on and by `macpeek-agent`, kept on this Mac for 30 days (at most
+  200). Settings ▸ History ▸ Incidents, `macpeek-agent set incidents` and `set crash-reports`. New reads
+  `incidents.list`, `incidents.get` and `incidents.report` ([docs/incidents.md](docs/incidents.md)).
 - **Runbooks** (MacPeek Remote Ultra): **Allow runbooks**, in Settings ▸ Remote Management ▸ Permissions and
   `sudo macpeek-agent set runbooks on`, lets your MacPeek Remote account run saved scripts on this Mac, on the local
   network or from anywhere. Off by default and needs Allow actions. Scripts run as you (for `macpeek-agent`, its user),

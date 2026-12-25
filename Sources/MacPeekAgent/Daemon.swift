@@ -70,8 +70,10 @@ final class Daemon: @unchecked Sendable {
 
         let state = AgentState(identity: identity, store: store, settings: config.remoteSettings)
         self.state = state
+        let incidents = IncidentRecorder(sources: .system(), folder: paths.incidentsFolder, includesReports: config.crashReports)
         let vitals = HeadlessVitals(readers: Self.vitalsReaders(), historyFile: paths.historyFile, alertsFile: paths.alertsFile,
-                                    history: config.history, alerts: config.alerts)
+                                    history: config.history, alerts: config.alerts, incidents: incidents,
+                                    recordIncidents: config.incidents, includesReports: config.crashReports)
         self.vitals = vitals
         await vitals.start()
 
@@ -84,6 +86,7 @@ final class Daemon: @unchecked Sendable {
             do { return try await vitals.recentAlerts() }
             catch HeadlessVitalsError.off(let message) { throw RemoteError(.unavailable, message) }
         }
+        readers.incidents = incidents
         readers.historyAndAlerts = { [weak self] in
             guard let self else { return nil }
             return self.queue.sync { (history: self.config.history, alerts: self.config.alerts) }
@@ -216,7 +219,8 @@ final class Daemon: @unchecked Sendable {
             await self.state?.update(settings)
             // Runbooks stop at once when they, or actions, are turned off.
             if !settings.runbooksEffective { await handler?.stopRunbooks(reason: "Runbooks were turned off on this Mac.") }
-            await self.vitals?.configure(history: fresh.history, alerts: fresh.alerts)
+            await self.vitals?.configure(history: fresh.history, alerts: fresh.alerts, incidents: fresh.incidents,
+                                         includesReports: fresh.crashReports)
             self.queue.async { self.changed() }
         }
     }

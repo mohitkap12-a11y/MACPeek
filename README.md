@@ -189,7 +189,9 @@ checks (Apple's update servers and the npm registry), each run only when you pre
 
 Alerts, the menu-bar readout and the 24-hour history are worked out on this Mac by one background monitor that runs only
 while one of them is on (a few cheap reads every 5 seconds, a process scan every 10); the history file stays in
-`~/Library/Application Support/MacPeek`. Temperatures, fans and power are read through interfaces Apple does not document,
+`~/Library/Application Support/MacPeek`. While Remote management is on it also records [incidents](docs/incidents.md): the
+busiest apps' names, CPU and memory around a problem, kept there for 30 days and sent only to a device of your own account
+that asks. Temperatures, fans and power are read through interfaces Apple does not document,
 read-only.
 
 **Remote management** (Settings → Remote Management) is off by default. While it is off MacPeek does not listen, does not

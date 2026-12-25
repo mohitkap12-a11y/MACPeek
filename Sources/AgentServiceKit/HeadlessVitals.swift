@@ -39,6 +39,9 @@ public actor HeadlessVitals {
     private let readers: Readers
     private let historyFile: VitalsHistoryFile?
     private let alertsPath: String?
+    private let incidents: IncidentRecorder?
+    private var recordIncidents: Bool
+    private var includesReports: Bool
     private var keepHistory: Bool
     private var raiseAlerts: Bool
     private var history = VitalsHistory()
@@ -52,7 +55,11 @@ public actor HeadlessVitals {
     private var lastPrune = Date.distantPast
     private var task: Task<Void, Never>?
 
-    public init(readers: Readers, historyFile: URL?, alertsFile: URL?, history: Bool, alerts: Bool) {
+    public init(readers: Readers, historyFile: URL?, alertsFile: URL?, history: Bool, alerts: Bool,
+                incidents: IncidentRecorder? = nil, recordIncidents: Bool = false, includesReports: Bool = true) {
+        self.incidents = incidents
+        self.recordIncidents = recordIncidents && incidents != nil
+        self.includesReports = includesReports
         self.readers = readers
         self.historyFile = historyFile.map(VitalsHistoryFile.init(url:))
         alertsPath = alertsFile?.path
@@ -60,27 +67,38 @@ public actor HeadlessVitals {
         raiseAlerts = alerts
     }
 
-    public func start() {
+    public func start() async {
         guard task == nil else { return }
         if keepHistory, let historyFile { history = historyFile.load() }
         if let alertsPath, let data = FileManager.default.contents(atPath: alertsPath) {
             alerts = (try? JSONDecoder().decode([AlertEvent].self, from: data)) ?? []
         }
+        await incidents?.configure(isOn: recordIncidents, includesReports: includesReports)
+        guard task == nil else { return }
         task = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.tick(now: Date())
+                if let sample = await self?.tick(now: Date()) { await self?.offerIncident(sample) }
                 try? await Task.sleep(nanoseconds: UInt64(Self.tickSeconds * 1_000_000_000))
             }
         }
     }
 
-    public func stop() {
+    public func stop() async {
         task?.cancel()
         task = nil
         save()
+        await incidents?.stop()
     }
 
-    public func configure(history: Bool, alerts: Bool) {
+    private func offerIncident(_ sample: VitalsSample) async {
+        guard recordIncidents else { return }
+        await incidents?.offer(sample)
+    }
+
+    public func configure(history: Bool, alerts: Bool, incidents: Bool = false, includesReports: Bool = true) async {
+        recordIncidents = incidents && self.incidents != nil
+        self.includesReports = includesReports
+        await self.incidents?.configure(isOn: recordIncidents, includesReports: includesReports)
         keepHistory = history
         raiseAlerts = alerts
         if !history {
@@ -101,8 +119,9 @@ public actor HeadlessVitals {
     }
 
     /// One sample. Internal for tests, which drive it with fixed readers and times.
-    func tick(now: Date) {
-        guard keepHistory || raiseAlerts else { return }
+    @discardableResult
+    func tick(now: Date) -> VitalsSample? {
+        guard keepHistory || raiseAlerts || recordIncidents else { return nil }
         var sample = VitalsSample(time: now)
         if let snapshot = try? readers.cpu() {
             if let previous = previousCores, let usage = CoreUsage.between(previous, snapshot.cores) { sample.cpu = usage.total }
@@ -119,7 +138,7 @@ public actor HeadlessVitals {
             sample.networkIn = throughput.inBytesPerSecond
             sample.networkOut = throughput.outBytesPerSecond
         }
-        if keepHistory, let sensors = readers.sensors() {
+        if keepHistory || recordIncidents, let sensors = readers.sensors() {
             sample.temperature = sensors.headlineCelsius
             sample.power = sensors.systemWatts
         }
@@ -131,7 +150,7 @@ public actor HeadlessVitals {
             }
             if now.timeIntervalSince(lastSave) >= Self.saveSeconds { save(now: now) }
         }
-        guard raiseAlerts else { return }
+        guard raiseAlerts else { return sample }
         let settings = AlertSettings.default
         var observed: [ProcessObservation]?
         let due = lastProcessScan.map { now.timeIntervalSince($0) >= Self.processScanSeconds - 0.5 } ?? true
@@ -150,12 +169,13 @@ public actor HeadlessVitals {
                                            networkBytesPerSecond: sample.networkIn.map { $0 + (sample.networkOut ?? 0) },
                                            thermal: sample.thermal, disk: readers.disk())
         let events = engine.evaluate(observation, settings: settings)
-        guard !events.isEmpty else { return }
+        guard !events.isEmpty else { return sample }
         alerts = Array((events.reversed() + alerts).prefix(Self.alertLimit))
         if let alertsPath, let data = try? JSONEncoder().encode(alerts) {
             try? writeOwnerOnly(data, to: URL(fileURLWithPath: alertsPath))
         }
         for event in events { print("alert: \(event.title)") }
+        return sample
     }
 
     private func save(now: Date = Date()) {
