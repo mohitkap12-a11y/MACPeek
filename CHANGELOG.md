@@ -4,6 +4,9 @@ All notable changes are documented here. Format based on [Keep a Changelog](http
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-25
+Incidents, runbooks from MacPeek Remote, and a CleanPeek that says what it can't remove.
+
 ### Added
 - **Incidents** (shown in MacPeek Remote Pro and Ultra): what was running when something went wrong. Every 20 seconds
   MacPeek notes the busiest apps with their CPU and memory; when memory or swap runs out, the CPU is flat out, the Mac
