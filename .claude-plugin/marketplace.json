@@ -1,0 +1,12 @@
+{
+  "name": "macpeek",
+  "owner": { "name": "MacPeek" },
+  "description": "MacPeek for Claude",
+  "plugins": [
+    {
+      "name": "macpeek",
+      "source": "./integrations/claude",
+      "description": "Ask Claude how your Macs are doing, what went wrong and what can be cleaned up."
+    }
+  ]
+}
