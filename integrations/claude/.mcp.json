@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "macpeek-remote": {
-      "command": "/Applications/MacPeek Remote.app/Contents/MacOS/macpeek-remote-mcp",
-      "args": ["--client", "claude-code"]
-    }
-  }
-}
